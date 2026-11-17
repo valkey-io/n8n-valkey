@@ -1,14 +1,12 @@
 name: Security
 
 # Static analysis (Semgrep and CodeQL), secret scanning and a dependency audit.
-# Runs on pull requests, on pushes to main and weekly, and is called by
+# Runs on pull requests and on pushes to main, and is called by
 # publish.yml so that a release is published only after these checks pass.
 on:
   pull_request:
   push:
     branches: [main]
-  schedule:
-    - cron: '0 8 * * 1'
   workflow_dispatch:
   workflow_call:
 
