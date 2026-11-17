@@ -1,8 +1,8 @@
 name: Security
 
 # Static analysis (Semgrep and CodeQL), secret scanning and a dependency audit.
-# Runs on pull requests and on pushes to main, and is called by
-# publish.yml so that a release is published only after these checks pass.
+# Runs on pull requests and on pushes to main. Other workflows can also call it
+# (workflow_call).
 on:
   pull_request:
   push:
