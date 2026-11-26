@@ -25,3 +25,11 @@ Out of scope:
   supported.
 - Being a general-purpose Valkey client — this node is specifically a vector store for n8n.
 - Vector stores other than Valkey, and non-n8n integrations.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+BSD 3-Clause — see [LICENSE](LICENSE).

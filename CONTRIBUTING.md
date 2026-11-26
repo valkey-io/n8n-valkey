@@ -6,6 +6,19 @@ Thank you for contributing. This repository contains an n8n community node that 
 
 See the [README](README.md) for this repository's audience and purpose. Contributions that fall outside that scope will be redirected during review.
 
+## Reporting bugs and other issues
+
+Use the [GitHub issue tracker](https://github.com/valkey-io/n8n-valkey/issues) to report bugs, suggest features, ask questions, or track tasks.
+
+Before you create a new issue, search the open and recently closed issues to avoid duplicates.
+
+When you report a bug, include:
+
+- A clear description of the problem
+- Steps to reproduce
+- Expected vs actual behavior
+- Environment details (Node.js version, n8n version, Valkey version, Valkey Search version)
+
 ## Getting started
 
 1. **Open an issue first** for new features or behavior changes, and wait for a maintainer to approve it before starting implementation. This avoids wasted work on changes that don't fit the project. Bug fixes, documentation updates, and dependency updates can go straight to a pull request.
@@ -67,15 +80,11 @@ automatically when you run `npm install`:
   checks the message against [Conventional Commits](https://www.conventionalcommits.org/)
   with commitlint.
 
-## License
-
-All contributions are made under the [BSD-3-Clause License](LICENSE). By submitting a pull request, you agree that your contributions will be licensed under the same terms.
-
 ## Developer Certificate of Origin (DCO)
 
 All commits **must** include a `Signed-off-by` trailer certifying you have the right to submit the contribution. This is mandatory across all `valkey-io` repositories.
 
-```
+```text
 Signed-off-by: Your Name <your.email@example.com>
 ```
 
@@ -123,3 +132,20 @@ Pull requests with non-conforming commit messages will fail CI.
 
 Always sign off: `git commit -s`.
 
+## Code of Conduct
+
+This project has adopted the [Amazon Open Source Code of Conduct](https://aws.github.io/code-of-conduct).
+For more information see the [Code of Conduct FAQ](https://aws.github.io/code-of-conduct-faq) or contact
+opensource-codeofconduct@amazon.com with any additional questions or comments.
+
+## Security issue notifications
+
+See [SECURITY.md](https://github.com/valkey-io/.github/blob/main/SECURITY.md).
+
+## License
+
+All contributions are made under the [BSD 3-Clause License](LICENSE). By submitting a pull request, you agree that your contributions will be licensed under the same terms.
+
+## Community Support and Feedback
+
+We encourage you to join our community to support, share feedback, and ask questions. You can approach us for anything on our Valkey Slack: [Join Valkey Slack](https://join.slack.com/t/valkey-oss-developer/shared_invite/zt-2nxs51chx-EB9hu9Qdch3GMfRcztTSkQ).
