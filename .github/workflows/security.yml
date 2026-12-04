@@ -1,6 +1,8 @@
 name: Security
 
-# Static analysis (Semgrep and CodeQL), secret scanning and a dependency audit.
+# Static analysis (Semgrep and CodeQL), secret scanning, a dependency audit and
+# a dependency review of pull requests (new high or critical vulnerabilities,
+# including dev dependencies).
 # Runs on pull requests and on pushes to main. Other workflows can also call it
 # (workflow_call).
 on:
@@ -86,3 +88,21 @@ jobs:
         uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
         with:
           category: '/language:javascript-typescript'
+
+  dependency-review:
+    name: Dependency review
+    # Leaf job: no other job may use it in `needs:`. github.event_name is the
+    # caller's event, so the job is skipped (not failed) for workflow_dispatch
+    # and for any caller that does not run on pull_request.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Review dependency changes
+        # Checks the package-lock.json diff of the PR, including dev
+        # dependencies that the npm-audit job does not cover. The repository
+        # must have the dependency graph on. Public repositories do not need
+        # GitHub Advanced Security. Private repositories do.
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
