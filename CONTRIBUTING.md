@@ -120,7 +120,7 @@ Commit messages must follow [Conventional Commits](https://www.conventionalcommi
 ```
 
 The allowed types are `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`,
-`style`, and `chore`. For example:
+`style`, `chore`, and `revert`. For example:
 
 ```text
 feat(credentials): add TLS option
@@ -128,7 +128,13 @@ fix(insert): handle empty metadata
 docs: update installation section
 ```
 
-Pull requests with non-conforming commit messages will fail CI.
+To write a breaking change, add `!` after the type (or after the scope), for example
+`feat(credentials)!: remove the legacy option`. You can also add a `BREAKING CHANGE:`
+footer to the commit message.
+
+The pull request title must follow the same format and use the same types. The
+`lint-pr-title.yml` workflow checks the title. Pull requests with non-conforming
+commit messages or a non-conforming title will fail CI.
 
 Always sign off: `git commit -s`.
 
