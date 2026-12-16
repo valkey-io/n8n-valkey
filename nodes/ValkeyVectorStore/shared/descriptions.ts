@@ -76,8 +76,7 @@ const indexOptionsField: INodeProperties = {
 			name: 'storageType',
 			type: 'options',
 			default: 'HASH',
-			description:
-				'How each document is stored. JSON needs the JSON module on the server. Reading JSON documents (Get Many, retrieve modes) is not implemented yet.',
+			description: 'How each document is stored. JSON needs the JSON module on the server.',
 			options: [
 				{ name: 'Hash', value: 'HASH' },
 				{ name: 'JSON', value: 'JSON' },

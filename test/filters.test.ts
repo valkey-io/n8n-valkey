@@ -1,5 +1,7 @@
 import { buildMetadataFilter, toCustomSchema } from '../nodes/ValkeyVectorStore/shared/filters';
+import { metadataFields, normalizeIndexInfo } from '../nodes/ValkeyVectorStore/shared/indexSchema';
 import type { MetadataField } from '../nodes/ValkeyVectorStore/shared/indexSchema';
+import { RECORDED_JSON_INDEX_1_0, RECORDED_JSON_INDEX_1_2 } from './fixtures/ftInfo';
 
 const fields: MetadataField[] = [
 	{ name: 'source', type: 'TAG' },
@@ -292,5 +294,40 @@ describe('a NUMERIC field named like an Object.prototype member', () => {
 			'kb',
 		);
 		expect(filter?.[name]).toEqual({ min: 2020 });
+	});
+});
+
+describe.each([
+	['valkey-search 1.0.3', RECORDED_JSON_INDEX_1_0],
+	['valkey-search 1.2.1', RECORDED_JSON_INDEX_1_2],
+])('filters on a JSON index (%s)', (_name, recorded) => {
+	const jsonFields = metadataFields(normalizeIndexInfo(recorded), 'metadata');
+
+	it('lists the TAG and NUMERIC fields by their JSON paths', () => {
+		expect(jsonFields.map((f) => [f.name, f.type])).toEqual([
+			['tenant', 'TAG'],
+			['year', 'NUMERIC'],
+		]);
+	});
+
+	it('builds the filter and the schema the library queries as metadata_<name>', () => {
+		const filter = buildMetadataFilter(
+			[
+				{ field: 'tenant', operator: 'isAnyOf', value: 'a,b' },
+				{ field: 'year', operator: 'gte', value: 2020 },
+			],
+			jsonFields,
+			'idx',
+		);
+		expect(filter).toEqual({ tenant: ['a', 'b'], year: { min: 2020 } });
+		expect(Object.keys(toCustomSchema(jsonFields))).toEqual(['tenant', 'year']);
+	});
+
+	it('rejects a field that is not indexed', () => {
+		expect(() =>
+			buildMetadataFilter([{ field: 'source', operator: 'is', value: 'x' }], jsonFields, 'idx'),
+		).toThrow(
+			'"source" is not an indexed field of index "idx". Filterable fields: "tenant", "year".',
+		);
 	});
 });

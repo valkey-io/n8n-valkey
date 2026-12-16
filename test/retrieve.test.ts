@@ -39,13 +39,30 @@ describe('buildRetrieveStore', () => {
 		).rejects.toThrow('JSON storage');
 	});
 
-	it('fails with "not implemented yet" for Storage Type JSON and closes the client', async () => {
+	// Was a test of the removed read-mode guard; now tests that JSON is built for reading.
+	it('builds a store for Storage Type JSON from a JSON index, with the filter fields from FT.INFO', async () => {
+		const readInfo = jest.fn(async () => normalizeIndexInfo(RECORDED_JSON_INDEX_1_2));
+		const store = await buildRetrieveStore(
+			client() as never,
+			{ ...config, keyPrefix: 'doc:', storageType: 'JSON' },
+			embeddings,
+			[{ field: 'tenant', operator: 'is', value: 'a' }],
+			readInfo,
+		);
+		expect(readInfo).toHaveBeenCalled();
+		expect(store.customSchema).toEqual({
+			tenant: { type: 'TAG' },
+			year: { type: 'NUMERIC' },
+		});
+	});
+
+	it('fails for Storage Type JSON on a HASH index', async () => {
 		const c = client();
-		const readInfo = jest.fn(async () => null);
 		await expect(
-			buildRetrieveStore(c as never, { ...config, storageType: 'JSON' }, embeddings, [], readInfo),
-		).rejects.toThrow('Storage Type JSON is not implemented yet');
-		expect(readInfo).not.toHaveBeenCalled();
+			buildRetrieveStore(c as never, { ...config, storageType: 'JSON' }, embeddings, [], async () =>
+				normalizeIndexInfo(HASH_INDEX),
+			),
+		).rejects.toThrow(/HASH/);
 		expect(c.close).toHaveBeenCalled();
 	});
 
@@ -171,6 +188,19 @@ describe('N8nValkeyVectorStore', () => {
 		) => Promise<unknown>;
 		await callWithFilter(query, 4, '@metadata.source:{other}');
 		expect(search).toHaveBeenCalledWith(query, 4, { source: 'acme.pdf' });
+	});
+
+	it('sorts the HASH results by score, nearest first, and keeps the order of equal scores', async () => {
+		const { store, search } = await storeWithFilter([]);
+		const doc = (id: string) => new Document({ pageContent: id, id });
+		search.mockResolvedValue([
+			[doc('far'), 0.9],
+			[doc('tie-1'), 0.5],
+			[doc('near'), 0.1],
+			[doc('tie-2'), 0.5],
+		]);
+		const results = await store.similaritySearchVectorWithScore(new Array(1536).fill(0), 4);
+		expect(results.map(([d]) => d.id)).toEqual(['near', 'tie-1', 'tie-2', 'far']);
 	});
 
 	it('fails before searching when the query dimension differs', async () => {
@@ -371,5 +401,107 @@ describe('N8nValkeyVectorStore', () => {
 			expect(embeddings.embedDocuments).not.toHaveBeenCalled();
 			expect(write).not.toHaveBeenCalled();
 		});
+	});
+});
+
+describe('N8nValkeyVectorStore with Storage Type JSON', () => {
+	const query = [1, 0, 0, 0];
+	const reply = (hits: Array<[string, Array<[string, string]>]>) => [
+		hits.length,
+		hits.map(([key, fields]) => ({
+			key,
+			value: fields.map(([k, v]) => ({ key: k, value: v })),
+		})),
+	];
+
+	async function jsonStore(rows: object[]) {
+		return await buildRetrieveStore(
+			client() as never,
+			{ ...config, keyPrefix: 'doc:', storageType: 'JSON' },
+			embeddings,
+			rows,
+			async () => normalizeIndexInfo(RECORDED_JSON_INDEX_1_2),
+		);
+	}
+
+	afterEach(() => jest.restoreAllMocks());
+
+	it('searches with the filter on the dotless attributes and returns the JSON paths', async () => {
+		const store = await jsonStore([
+			{ field: 'tenant', operator: 'is', value: 'a' },
+			{ field: 'year', operator: 'between', value: 2020, valueTo: 2024 },
+		]);
+		const search = jest.spyOn(GlideFt, 'search').mockResolvedValue(reply([]) as never);
+		const hash = jest.spyOn(
+			N8nValkeyVectorStore.prototype,
+			'similaritySearchVectorWithScoreAndMetadata',
+		);
+		await store.similaritySearchVectorWithScore(query, 3);
+		expect(hash).not.toHaveBeenCalled();
+		const [, index, queryString, options] = search.mock.calls[0];
+		expect(index).toBe('kb');
+		expect(queryString).toBe(
+			'@metadata_tenant:{a} @metadata_year:[2020 2024] => [KNN 3 @content_vector $vector AS vector_score]',
+		);
+		expect(options).toEqual({
+			params: [{ key: 'vector', value: Buffer.from(new Float32Array(query).buffer) }],
+			returnFields: [
+				{ fieldIdentifier: '$.metadata' },
+				{ fieldIdentifier: '$.content' },
+				{ fieldIdentifier: 'vector_score' },
+			],
+			limit: { offset: 0, count: 3 },
+			dialect: 2,
+		});
+	});
+
+	it('ignores a caller filter and searches without a filter when none is set', async () => {
+		const store = await jsonStore([]);
+		const search = jest.spyOn(GlideFt, 'search').mockResolvedValue(reply([]) as never);
+		const call = store.similaritySearchVectorWithScore.bind(store) as (
+			q: number[],
+			k: number,
+			f?: unknown,
+		) => Promise<unknown>;
+		await call(query, 2, '@metadata_tenant:{other}');
+		expect(search.mock.calls[0][2]).toBe('* => [KNN 2 @content_vector $vector AS vector_score]');
+	});
+
+	it('returns content, metadata, ID and score, nearest first', async () => {
+		const store = await jsonStore([]);
+		jest.spyOn(GlideFt, 'search').mockResolvedValue(
+			reply([
+				[
+					'doc:3',
+					[
+						['$.metadata', '{"tenant":"a","year":2030}'],
+						['$.content', 'three'],
+						['vector_score', '1'],
+					],
+				],
+				[
+					'doc:1',
+					[
+						['$.metadata', '{"tenant":"a","year":2020}'],
+						['$.content', 'one \\"x\\"'],
+						['vector_score', '0'],
+					],
+				],
+			]) as never,
+		);
+		const results = await store.similaritySearchVectorWithScore(query, 2);
+		expect(results).toEqual([
+			[new Document({ id: '1', pageContent: 'one "x"', metadata: { tenant: 'a', year: 2020 } }), 0],
+			[new Document({ id: '3', pageContent: 'three', metadata: { tenant: 'a', year: 2030 } }), 1],
+		]);
+	});
+
+	it('does not search with a wrong query dimension', async () => {
+		const store = await jsonStore([]);
+		const search = jest.spyOn(GlideFt, 'search');
+		await expect(store.similaritySearchVectorWithScore([1, 0], 2)).rejects.toThrow(
+			'dimension 4, but the connected embeddings produce 2',
+		);
+		expect(search).not.toHaveBeenCalled();
 	});
 });

@@ -49,6 +49,15 @@ describe('clearIndex', () => {
 		expect([...store].sort()).toEqual(['doc:kbx:1', 'other']);
 	});
 
+	it('deletes the JSON documents under every prefix of a JSON index', async () => {
+		// JSON documents are keys like any other: SCAN + UNLINK removes them, whatever their type.
+		const { client, store } = fakeKeyspace(['doc:1', 'doc:2', 'doc:3', 'docs:1', 'other']);
+		const drop = jest.fn(async () => 'OK');
+		await expect(clearIndex(client, 'kb', ['doc:'], drop)).resolves.toBe(3);
+		expect([...store].sort()).toEqual(['docs:1', 'other']);
+		expect(drop).toHaveBeenCalledTimes(1);
+	});
+
 	it('scans with an escaped prefix pattern', async () => {
 		const { client, scanCalls } = fakeKeyspace([]);
 		await clearIndex(client, 'kb', ['a*b:'], async () => 'OK');

@@ -2,7 +2,7 @@ import type { EmbeddingsInterface } from '@langchain/core/embeddings';
 
 import type { ValkeyClient } from './client';
 import type { StoreConfig } from './config';
-import { assertStorageImplemented, toCompatibilityConfig, toLibraryConfig } from './config';
+import { toCompatibilityConfig, toLibraryConfig } from './config';
 import { missingIndexError } from './errors';
 import { buildMetadataFilter, toCustomSchema } from './filters';
 import type { FilterConditionRow } from './filters';
@@ -26,8 +26,6 @@ export async function buildRetrieveStore(
 	readInfo: (client: ValkeyClient, indexName: string) => Promise<IndexInfo | null> = readIndexInfo,
 ): Promise<N8nValkeyVectorStore> {
 	try {
-		// Update mode only writes, and writes JSON documents; the read modes are not built yet.
-		if (!config.updateMode) assertStorageImplemented(config);
 		const info = await readInfo(client, config.indexName);
 		if (!info) throw missingIndexError(config.indexName);
 

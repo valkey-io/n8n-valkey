@@ -230,20 +230,6 @@ export function readStoreConfig(get: ParamReader): StoreConfig {
 }
 
 /**
- * Storage Type JSON can be written (Insert and Update) and its index schema is
- * checked, but the JSON search, filter and delete paths are not built yet.
- * Fails at the point of retrieval so JSON never silently reads HASH data.
- */
-export function assertStorageImplemented(config: Pick<StoreConfig, 'storageType'>): void {
-	if (config.storageType === 'JSON') {
-		throw new ValkeyUserError(
-			'Storage Type JSON is not implemented yet for Get Many, Retrieve as Vector Store and Retrieve as Tool. Set Storage Type to HASH.',
-			'invalid-parameter',
-		);
-	}
-}
-
-/**
  * Characters Valkey Search rejects in an attribute name (its default
  * punctuation set, checked by ValidateAttributeAlias in ft_create_parser.cc).
  * Kept in line with assertValidAttributePart in @langchain/valkey.

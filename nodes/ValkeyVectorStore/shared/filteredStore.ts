@@ -1,6 +1,6 @@
 import { Document } from '@langchain/core/documents';
 import type { EmbeddingsInterface } from '@langchain/core/embeddings';
-import { ValkeyVectorStore } from '@langchain/valkey';
+import { ValkeyVectorStore, buildCustomQuery, getFloat32Buffer } from '@langchain/valkey';
 import type { ValkeyAddOptions, ValkeyVectorStoreConfig } from '@langchain/valkey';
 
 import type { ValkeyClient } from './client';
@@ -14,6 +14,7 @@ import {
 	validateDocumentMetadata,
 	withOwnMetadata,
 } from './insert';
+import { searchJson, sortNearestFirst } from './jsonSearch';
 import { addJsonVectors } from './jsonWrite';
 
 export interface N8nValkeyVectorStoreOptions {
@@ -146,10 +147,33 @@ export class N8nValkeyVectorStore extends ValkeyVectorStore {
 	async similaritySearchVectorWithScore(query: number[], k: number): Promise<[Document, number][]> {
 		// Callers may pass a filter argument; it is deliberately not a parameter here.
 		assertDimension(this.indexName, this.options.indexDimension, query.length);
-		return await this.similaritySearchVectorWithScoreAndMetadata(
-			query,
-			k,
-			this.options.metadataFilter,
+		if (this.options.storageType === 'JSON') {
+			// Same query as for HASH: the JSON index has the same attribute names
+			// (`metadata_<name>`, the vector key), so the library builds the filter.
+			// Only the returned fields differ: they are JSON paths.
+			const [queryString] = buildCustomQuery(query, k, this.options.metadataFilter, {
+				customSchema: this.customSchema,
+				metadataKey: this.metadataKey,
+				vectorKey: this.vectorKey,
+				contentKey: this.contentKey,
+			});
+			return await searchJson(
+				this.options.client,
+				{
+					indexName: this.indexName,
+					keyPrefix: this.keyPrefix,
+					contentKey: this.contentKey,
+					metadataKey: this.metadataKey,
+				},
+				queryString,
+				getFloat32Buffer(query),
+				k,
+			);
+		}
+		// valkey-search 1.0.3 in cluster mode returns KNN results farthest first,
+		// so the order is set here and not left to the server or the library.
+		return sortNearestFirst(
+			await this.similaritySearchVectorWithScoreAndMetadata(query, k, this.options.metadataFilter),
 		);
 	}
 
