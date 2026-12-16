@@ -38,6 +38,7 @@ n8n's Redis Vector Store node does not work with Valkey because it creates `TEXT
 - [Errors](#errors)
 - [Setup: self-hosted Valkey](#setup-self-hosted-valkey)
 - [Setup: managed/hosted Valkey](#setup-managedhosted-valkey)
+- [Setup: AWS ElastiCache for Valkey](#setup-aws-elasticache-for-valkey)
 - [Troubleshooting](#troubleshooting)
 
 ## Installation
@@ -187,6 +188,42 @@ In n8n, create a Valkey API credential with host `localhost`, port `6379`, and S
 2. Enable **in-transit encryption** and set up authentication (an ACL/RBAC user or AUTH token).
 3. Run n8n in a network that can reach the server, and allow inbound TCP 6379 from n8n in the server's security group or firewall. Managed caches are typically not reachable from the internet.
 4. Create a Valkey API credential: host = the server's endpoint (for a cluster, any node or the configuration endpoint), port `6379`, SSL/TLS **on**, and the username and password from step 2.
+
+## Setup: AWS ElastiCache for Valkey
+
+This section is optional. It is for users who run Valkey on [Amazon ElastiCache](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/search.html). The steps follow the AWS documentation. The project has not yet tested them on ElastiCache. For the Valkey versions that this node supports, see [Requirements and limitations](#requirements-and-limitations).
+
+**What AWS documents for search** ([Search features and limits](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/search-features-limits.html)):
+
+- Search is available on node-based clusters with Valkey 8.2 or later. A node-based cluster can be cluster mode disabled or cluster mode enabled. ElastiCache Serverless caches support search with Valkey 9.0 or later. These steps cover node-based clusters only.
+- Search works on all instance types except nodes with data tiering. On `t3` and `t4g` nodes, you must increase the memory reserve (at least 50% for micro and 30% for small).
+- Limits for node-based 8.2: 10 indexes, 50 fields in an index, and 128 as the largest K value in a vector (KNN) query. Use no more than 10 indexes, and set **Limit** (the number of results) to 128 or less.
+- You can also upgrade an existing cluster to a Valkey version that supports search.
+
+**Steps:**
+
+1. Create a node-based Valkey cluster with engine version 8.2 or later. Cluster mode can be disabled or enabled. Put the cluster in a VPC. To use a cluster that exists, upgrade its engine version.
+2. Turn on **in-transit encryption** (`TransitEncryptionEnabled`). AWS requires it for RBAC users and AUTH tokens. See [In-transit encryption](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/in-transit-encryption.html). Choose one way to authenticate:
+   - **RBAC user.** AWS states that AUTH is superseded by RBAC. Create a user with engine `VALKEY`, a password, and an access string. Add the user to a user group with engine `VALKEY`. Assign the group to the cluster. The access string `on ~* +@all` gives full access to all keys and commands. A user needs access to all keys under the index's key prefix to use an index. The password must have 16 to 128 printable characters and must not contain `,` `"` `/` or `@`. See [RBAC](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Clusters.RBAC.html) and [Search security](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/search-features-limits.html#search-security).
+   - **AUTH token.** Set `--auth-token` when you create the cluster. The token must have 16 to 128 printable characters. The only non-alphanumeric characters that AWS allows are `!`, `&`, `#`, `$`, `^`, `<`, `>` and `-`. See [AUTH](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/auth.html).
+3. Run n8n in the same VPC as the cluster, or in a network that is connected to it (for example VPC peering, a transit gateway, VPN or Direct Connect). See [Access patterns for a cache in a VPC](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/elasticache-vpc-accessing.html).
+4. In the cluster's security group, add an inbound rule: type Custom TCP, port `6379`, source the security group (or IP range) of the machine that runs n8n. See [Grant network access](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/set-up.html#elasticache-install-grant-access-VPN).
+5. Find the endpoint in the ElastiCache console or with the AWS CLI. See [Finding connection endpoints](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Endpoints.html):
+   - Cluster mode disabled: use the **Primary Endpoint**. For a cluster with one node, use the node endpoint. The node writes documents, so do not use the Reader Endpoint.
+   - Cluster mode enabled: use the **Configuration Endpoint**.
+6. In n8n, create a **Valkey API** credential:
+
+| Field | Value |
+|---|---|
+| Cluster Mode | On for a cluster mode enabled cluster. Off for a cluster mode disabled cluster. |
+| Host | The endpoint from step 5, without the port |
+| Port | `6379` |
+| Username | The RBAC user name. Leave it empty for an AUTH token. |
+| Password | The RBAC user password, or the AUTH token |
+| SSL/TLS | On (the default) |
+| Database Number | `0` (the default). Not used when Cluster Mode is on. |
+
+Click **Test connection** to check the credential. If the test times out, check the security group rule, the network path from n8n to the VPC, and that SSL/TLS is on.
 
 ## Troubleshooting
 
