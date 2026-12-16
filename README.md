@@ -48,7 +48,7 @@ The package depends on `@valkey/valkey-glide`, which ships a native binary. Preb
 
 ## Requirements and limitations
 
-- Valkey 8.2 or later with the ValkeySearch module, for example the `valkey/valkey-bundle` image.
+- Valkey with the ValkeySearch module. CI tests two `valkey/valkey-bundle` images: `8.1.11` (ValkeySearch 1.0.x) and `9.1.4` (ValkeySearch 1.2.x). Valkey 8.2 with ValkeySearch (for example Amazon ElastiCache for Valkey 8.2) is supported. CI does not test 8.2, so CI tests do not cover this support statement.
 - **Standalone and cluster mode.** Enable **Cluster Mode** in the credential to connect to a cluster-mode server.
 - **HASH storage only.** Each document is a Valkey hash. Indexes created `ON JSON` are rejected.
 - **No TEXT fields and no full-text search.** Only the vector is indexed by default; metadata can be indexed as TAG or NUMERIC.
@@ -183,7 +183,7 @@ In n8n, create a Valkey API credential with host `localhost`, port `6379`, and S
 
 ## Setup: managed/hosted Valkey
 
-1. Provision a managed Valkey server (8.2 or later) with the ValkeySearch module available. Both standalone and cluster-mode servers are supported; enable **Cluster Mode** in the credential for a cluster-mode server.
+1. Provision a managed Valkey server with the ValkeySearch module available. Valkey 8.2 with ValkeySearch (for example Amazon ElastiCache for Valkey 8.2) is supported. CI does not test 8.2, so CI tests do not cover this support statement. CI tests `valkey-bundle` 8.1.11 and 9.1.4 (see [Requirements and limitations](#requirements-and-limitations)). Both standalone and cluster-mode servers are supported; enable **Cluster Mode** in the credential for a cluster-mode server.
 2. Enable **in-transit encryption** and set up authentication (an ACL/RBAC user or AUTH token).
 3. Run n8n in a network that can reach the server, and allow inbound TCP 6379 from n8n in the server's security group or firewall. Managed caches are typically not reachable from the internet.
 4. Create a Valkey API credential: host = the server's endpoint (for a cluster, any node or the configuration endpoint), port `6379`, SSL/TLS **on**, and the username and password from step 2.
@@ -192,7 +192,7 @@ In n8n, create a Valkey API credential with host `localhost`, port `6379`, and S
 
 | Error | Cause |
 |---|---|
-| `The ValkeySearch module is not available on this server` | The server runs Valkey without ValkeySearch, for example the plain `valkey/valkey` image. Use `valkey/valkey-bundle` or another Valkey 8.2+ server with ValkeySearch loaded. |
+| `The ValkeySearch module is not available on this server` | The server runs Valkey without ValkeySearch, for example the plain `valkey/valkey` image. Use `valkey/valkey-bundle` or another Valkey server with ValkeySearch loaded (see [Requirements and limitations](#requirements-and-limitations) for the tested versions). |
 | `Index "…" has vector dimension X, but the connected embeddings produce Y` | The Embeddings model differs from the one the index was built with. |
 | Connection test times out | Check the host, port, security groups, and whether the server requires TLS. |
 
