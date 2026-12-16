@@ -5,16 +5,12 @@ import { ValkeyVectorStore as LangchainValkeyVectorStore } from '@langchain/valk
 import type { ValkeyClient } from './client';
 import { clearIndex } from './clearIndex';
 import type { InsertConfig } from './config';
-import {
-	assertStorageImplemented,
-	toCompatibilityConfig,
-	toLibraryConfig,
-	validateMetadataKey,
-} from './config';
+import { toCompatibilityConfig, toLibraryConfig, validateMetadataKey } from './config';
 import { ValkeyUserError, classifyFtError, messageOf } from './errors';
 import { hasOwn, toCustomSchema } from './filters';
 import { assertCompatible, metadataFields, readIndexInfo } from './indexSchema';
-import type { IndexInfo, MetadataField } from './indexSchema';
+import type { IndexInfo, MetadataField, StorageType } from './indexSchema';
+import { addJsonVectors } from './jsonWrite';
 
 /** Per-execution state shared by the factory's batch calls to populateVectorStore. */
 export interface InsertState {
@@ -35,8 +31,10 @@ export interface InsertDeps {
 	readInfo: (client: ValkeyClient, indexName: string) => Promise<IndexInfo | null>;
 	clear: (client: ValkeyClient, indexName: string, keyPrefixes: string[]) => Promise<number>;
 	/**
-	 * `fields` are the metadata fields to write as separate hash fields: those
-	 * of the existing index, or the declared fields when the index is created.
+	 * `fields` are the metadata fields to write as separate hash fields (or, for
+	 * Storage Type JSON, the indexed fields): those of the existing index, or the
+	 * declared fields when the index is created. With Storage Type JSON the
+	 * documents are written with JSON.SET and the index is created ON JSON.
 	 */
 	addVectors: (
 		client: ValkeyClient,
@@ -54,6 +52,26 @@ export const defaultInsertDeps = (openClient: () => Promise<ValkeyClient>): Inse
 	readInfo: async (client, indexName) => await readIndexInfo(client, indexName),
 	clear: async (client, indexName, keyPrefixes) => await clearIndex(client, indexName, keyPrefixes),
 	addVectors: async (client, config, embeddings, vectors, documents, ids, fields) => {
+		if (config.storageType === 'JSON') {
+			await addJsonVectors(
+				client,
+				{
+					indexName: config.indexName,
+					keyPrefix: config.keyPrefix,
+					contentKey: config.contentKey,
+					metadataKey: config.metadataKey,
+					vectorKey: config.vectorKey,
+					metric: config.metric,
+					algorithm: config.algorithm as 'HNSW' | 'FLAT',
+					ttl: config.ttl,
+				},
+				vectors,
+				withOwnMetadata(documents),
+				ids,
+				fields,
+			);
+			return;
+		}
 		const store = new LangchainValkeyVectorStore(embeddings, {
 			...toLibraryConfig(config),
 			valkeyClient: client,
@@ -141,7 +159,11 @@ function describe(value: unknown): string {
  * Checks declared fields before anything is embedded or written, with a
  * message naming the document, field and value.
  */
-export function validateDocumentMetadata(documents: Document[], declared: MetadataField[]): void {
+export function validateDocumentMetadata(
+	documents: Document[],
+	declared: MetadataField[],
+	storageType?: StorageType,
+): void {
 	if (declared.length === 0) return;
 	documents.forEach((doc, index) => {
 		const metadata = (doc.metadata ?? {}) as Record<string, unknown>;
@@ -157,6 +179,14 @@ export function validateDocumentMetadata(documents: Document[], declared: Metada
 			}
 			if (field.type === 'TAG') {
 				if (typeof value === 'string') continue;
+				if (storageType === 'JSON' && Array.isArray(value)) {
+					// An array at a TAG path is stored but never found by a filter, on
+					// every valkey-search version tested (Task 1a/1c), so refuse it.
+					throw new ValkeyUserError(
+						`Document ${index + 1}: metadata field "${field.name}" is indexed as TAG and has an array value. With Storage Type JSON a TAG array cannot be searched. Use a string instead; a comma-separated string such as "a,b" is indexed as the tags a and b. Or use Storage Type HASH.`,
+						'invalid-metadata',
+					);
+				}
 				if (!Array.isArray(value)) {
 					throw new ValkeyUserError(
 						`Document ${index + 1}: metadata field "${field.name}" is declared TAG but has value ${describe(value)}. TAG values must be strings or arrays of strings.`,
@@ -221,7 +251,6 @@ export async function insertBatch(
 	state: InsertState,
 	deps: InsertDeps,
 ): Promise<void> {
-	assertStorageImplemented(config);
 	if (documents.length === 0) return;
 
 	validateMetadataKey(config.metadataKey);
@@ -233,7 +262,7 @@ export async function insertBatch(
 	// Set once connected, so the finally block closes only a client that was opened.
 	let openedClient: ValkeyClient | undefined;
 	try {
-		validateDocumentMetadata(documents, config.declaredFields);
+		validateDocumentMetadata(documents, config.declaredFields, config.storageType);
 		const ids = config.idField ? batchIds(documents, config, state) : undefined;
 
 		// Embed first: the most likely failure (the embeddings API) then happens
@@ -284,7 +313,7 @@ export async function insertBatch(
 				'insert',
 			);
 			const fields = metadataFields(info, config.metadataKey);
-			validateDocumentMetadata(documents, fields);
+			validateDocumentMetadata(documents, fields, config.storageType);
 			return fields;
 		};
 		let fields = await check();

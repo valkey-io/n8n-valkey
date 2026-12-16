@@ -230,14 +230,14 @@ export function readStoreConfig(get: ParamReader): StoreConfig {
 }
 
 /**
- * Storage Type JSON can be selected and its index schema is checked, but the
- * JSON write and search paths are not built yet. Fails at the point of use so
- * JSON never silently writes or reads HASH data.
+ * Storage Type JSON can be written (Insert and Update) and its index schema is
+ * checked, but the JSON search, filter and delete paths are not built yet.
+ * Fails at the point of retrieval so JSON never silently reads HASH data.
  */
 export function assertStorageImplemented(config: Pick<StoreConfig, 'storageType'>): void {
 	if (config.storageType === 'JSON') {
 		throw new ValkeyUserError(
-			'Storage Type JSON is not implemented yet. Set Storage Type to HASH.',
+			'Storage Type JSON is not implemented yet for Get Many, Retrieve as Vector Store and Retrieve as Tool. Set Storage Type to HASH.',
 			'invalid-parameter',
 		);
 	}

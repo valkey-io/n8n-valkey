@@ -7,13 +7,14 @@ import type { ValkeyClient } from './client';
 import { ValkeyUserError, missingIndexError } from './errors';
 import type { MetadataFilter } from './filters';
 import { assertDimension } from './indexSchema';
-import type { MetadataField } from './indexSchema';
+import type { DistanceMetric, MetadataField, StorageType } from './indexSchema';
 import {
 	readDocumentId,
 	stripKeyPrefix,
 	validateDocumentMetadata,
 	withOwnMetadata,
 } from './insert';
+import { addJsonVectors } from './jsonWrite';
 
 export interface N8nValkeyVectorStoreOptions {
 	/** Filter built from the node's configuration. Never taken from call arguments. */
@@ -26,6 +27,10 @@ export interface N8nValkeyVectorStoreOptions {
 	updateMode?: boolean;
 	/** ID Metadata Field: in Update mode, kept equal to the document's ID. */
 	idField?: string;
+	/** Storage Type JSON: writes go through JSON.SET instead of the library's HSET. Unset means HASH. */
+	storageType?: StorageType;
+	/** Distance metric of the node's settings. Only used to build the JSON write settings. */
+	metric?: DistanceMetric;
 	/** Client owned by this store; closed by closeClient(). */
 	client: ValkeyClient;
 }
@@ -60,7 +65,7 @@ export class N8nValkeyVectorStore extends ValkeyVectorStore {
 	 */
 	async addDocuments(documents: Document[], options?: ValkeyAddOptions): Promise<string[]> {
 		const docs = this.options.updateMode ? this.checkUpdate(documents, options?.ids) : documents;
-		validateDocumentMetadata(docs, this.options.metadataFields ?? []);
+		validateDocumentMetadata(docs, this.options.metadataFields ?? [], this.options.storageType);
 		return await super.addDocuments(docs, options);
 	}
 
@@ -105,11 +110,36 @@ export class N8nValkeyVectorStore extends ValkeyVectorStore {
 		documents: Document[],
 		options?: ValkeyAddOptions,
 	): Promise<string[]> {
-		validateDocumentMetadata(documents, this.options.metadataFields ?? []);
+		validateDocumentMetadata(
+			documents,
+			this.options.metadataFields ?? [],
+			this.options.storageType,
+		);
 		for (const vector of vectors) {
 			assertDimension(this.indexName, this.options.indexDimension, vector.length);
 		}
 		if (!(await this.checkIndexExists())) throw missingIndexError(this.indexName);
+		if (this.options.storageType === 'JSON') {
+			// The index exists (checked above). Update never creates an index.
+			return await addJsonVectors(
+				this.options.client,
+				{
+					indexName: this.indexName,
+					keyPrefix: this.keyPrefix,
+					contentKey: this.contentKey,
+					metadataKey: this.metadataKey,
+					vectorKey: this.vectorKey,
+					metric: this.options.metric ?? 'COSINE',
+					algorithm: 'HNSW',
+					createIndex: false,
+					ttl: this.ttl,
+				},
+				vectors,
+				withOwnMetadata(documents),
+				options?.ids,
+				this.options.metadataFields ?? [],
+			);
+		}
 		return await super.addVectors(vectors, withOwnMetadata(documents), options);
 	}
 

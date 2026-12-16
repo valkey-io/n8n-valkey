@@ -13,7 +13,7 @@ import {
 	withOwnMetadata,
 } from '../nodes/ValkeyVectorStore/shared/insert';
 import type { InsertDeps } from '../nodes/ValkeyVectorStore/shared/insert';
-import { HASH_INDEX } from './fixtures/ftInfo';
+import { HASH_INDEX, RECORDED_JSON_INDEX_1_2 } from './fixtures/ftInfo';
 
 const baseConfig: InsertConfig = {
 	indexName: 'kb',
@@ -131,6 +131,43 @@ describe('validateDocumentMetadata', () => {
 	});
 });
 
+describe('validateDocumentMetadata for Storage Type JSON', () => {
+	it('rejects a TAG array and says what to do', () => {
+		const run = () =>
+			validateDocumentMetadata(docs(1, { tags: ['a'] }), [{ name: 'tags', type: 'TAG' }], 'JSON');
+		expect(run).toThrow(
+			'Document 1: metadata field "tags" is indexed as TAG and has an array value',
+		);
+		expect(run).toThrow('comma-separated string');
+	});
+
+	it('accepts a string TAG (also with commas) and a finite NUMERIC', () => {
+		expect(() =>
+			validateDocumentMetadata(
+				docs(1, { tags: 'a,b', year: 2020 }),
+				[
+					{ name: 'tags', type: 'TAG' },
+					{ name: 'year', type: 'NUMERIC' },
+				],
+				'JSON',
+			),
+		).not.toThrow();
+	});
+
+	it('still rejects a non-numeric NUMERIC value and a non-string TAG value', () => {
+		expect(() =>
+			validateDocumentMetadata(docs(1, { year: 'x' }), [{ name: 'year', type: 'NUMERIC' }], 'JSON'),
+		).toThrow('declared NUMERIC');
+		expect(() =>
+			validateDocumentMetadata(docs(1, { page: 4 }), [{ name: 'page', type: 'TAG' }], 'JSON'),
+		).toThrow('declared TAG but has value 4 (number)');
+	});
+
+	it('allows an array in a field that is not indexed', () => {
+		expect(() => validateDocumentMetadata(docs(1, { other: ['a'] }), [], 'JSON')).not.toThrow();
+	});
+});
+
 describe('withOwnMetadata', () => {
 	it('keeps content, ID and metadata, with no inherited members', () => {
 		const original = new Document({
@@ -150,26 +187,133 @@ describe('withOwnMetadata', () => {
 });
 
 describe('insertBatch', () => {
-	it('fails with "not implemented yet" for Storage Type JSON before it embeds, connects or deletes', async () => {
-		const { deps, events } = fakeDeps({ info: normalizeIndexInfo(HASH_INDEX) });
-		const embed = { embedDocuments: jest.fn(), embedQuery: jest.fn() };
-		const openClient = jest.spyOn(deps, 'openClient');
+	it('writes JSON documents for Storage Type JSON and creates the index ON JSON', async () => {
+		const ftInfo = jest.spyOn(GlideFt, 'info').mockRejectedValue(new Error('not found'));
+		const ftCreate = jest.spyOn(GlideFt, 'create').mockResolvedValue('OK');
+		const hset = jest.spyOn(Batch.prototype, 'hset');
+		const custom = jest.spyOn(Batch.prototype, 'customCommand');
+		try {
+			const client = { close: jest.fn(), exec: jest.fn(async () => []) };
+			const deps = defaultInsertDeps(async () => client as never);
+			deps.readInfo = async () => null;
+			const doc = new Document({ pageContent: 'hello', metadata: { source: 'a.pdf', year: 2024 } });
+			await insertBatch(
+				{
+					...baseConfig,
+					storageType: 'JSON',
+					declaredFields: [
+						{ name: 'source', type: 'TAG' },
+						{ name: 'year', type: 'NUMERIC' },
+					],
+				},
+				embeddings(4),
+				[doc],
+				newInsertState(),
+				deps,
+			);
+			expect(ftCreate.mock.calls[0][3]).toMatchObject({ dataType: 'JSON', prefixes: ['doc:kb:'] });
+			expect(ftCreate.mock.calls[0][2].map((f) => (f as { alias?: string }).alias)).toEqual([
+				'content_vector',
+				'metadata_source',
+				'metadata_year',
+			]);
+			expect(hset).not.toHaveBeenCalled();
+			const args = custom.mock.calls[0][0] as string[];
+			expect(args[0]).toBe('JSON.SET');
+			expect(JSON.parse(args[3])).toEqual({
+				content: 'hello',
+				metadata: { source: 'a.pdf', year: 2024 },
+				content_vector: [0.1, 0.1, 0.1, 0.1],
+			});
+			expect(client.close).toHaveBeenCalled();
+		} finally {
+			ftInfo.mockRestore();
+			ftCreate.mockRestore();
+			hset.mockRestore();
+			custom.mockRestore();
+		}
+	});
 
+	it('writes JSON documents with the ID as the key and a TTL for Storage Type JSON', async () => {
+		const ftInfo = jest.spyOn(GlideFt, 'info').mockResolvedValue({ index_name: 'kb' } as never);
+		const custom = jest.spyOn(Batch.prototype, 'customCommand');
+		const del = jest.spyOn(Batch.prototype, 'del');
+		const expire = jest.spyOn(Batch.prototype, 'expire');
+		try {
+			const client = { close: jest.fn(), exec: jest.fn(async () => []) };
+			const deps = defaultInsertDeps(async () => client as never);
+			deps.readInfo = async () => normalizeIndexInfo(RECORDED_JSON_INDEX_1_2);
+			const doc = new Document({ pageContent: 'x', metadata: { doc_key: 'faq-1', tenant: 'a' } });
+			await insertBatch(
+				{
+					...baseConfig,
+					keyPrefix: 'doc:',
+					storageType: 'JSON',
+					idField: 'doc_key',
+					ttl: 30,
+				},
+				embeddings(4),
+				[doc],
+				newInsertState(),
+				deps,
+			);
+			expect(del).toHaveBeenCalledWith(['doc:faq-1']);
+			expect((custom.mock.calls[0][0] as string[])[1]).toBe('doc:faq-1');
+			expect(expire).toHaveBeenCalledWith('doc:faq-1', 30);
+		} finally {
+			ftInfo.mockRestore();
+			custom.mockRestore();
+			del.mockRestore();
+			expire.mockRestore();
+		}
+	});
+
+	it('rejects a TAG array for Storage Type JSON before it embeds or writes', async () => {
+		const { deps, events } = fakeDeps();
+		const embed = { embedDocuments: jest.fn(), embedQuery: jest.fn() };
+		const run = insertBatch(
+			{
+				...baseConfig,
+				storageType: 'JSON',
+				declaredFields: [{ name: 'tags', type: 'TAG' }],
+			},
+			embed,
+			docs(1, { tags: ['a', 'b'] }),
+			newInsertState(),
+			deps,
+		);
+		await expect(run).rejects.toMatchObject({
+			code: 'invalid-metadata',
+			message: expect.stringContaining('"tags" is indexed as TAG and has an array value'),
+		});
+		expect(embed.embedDocuments).not.toHaveBeenCalled();
+		expect(events).toEqual([]);
+	});
+
+	it('accepts a TAG array for Storage Type HASH, as before', async () => {
+		const { deps } = fakeDeps();
 		await expect(
 			insertBatch(
-				{ ...baseConfig, storageType: 'JSON', clearIndex: true },
-				embed,
-				docs(1),
+				{ ...baseConfig, declaredFields: [{ name: 'tags', type: 'TAG' }] },
+				embeddings(),
+				docs(1, { tags: ['a', 'b'] }),
 				newInsertState(),
 				deps,
 			),
-		).rejects.toThrow('Storage Type JSON is not implemented yet');
+		).resolves.toBeUndefined();
+	});
 
-		expect(embed.embedDocuments).not.toHaveBeenCalled();
-		expect(openClient).not.toHaveBeenCalled();
-		expect(deps.clear).not.toHaveBeenCalled();
-		expect(deps.addVectors).not.toHaveBeenCalled();
-		expect(events).toEqual([]);
+	it('checks an existing JSON index for TAG arrays too', async () => {
+		const { deps } = fakeDeps({ info: normalizeIndexInfo(RECORDED_JSON_INDEX_1_2) });
+		await expect(
+			insertBatch(
+				{ ...baseConfig, keyPrefix: 'doc:', storageType: 'JSON' },
+				embeddings(4),
+				docs(1, { tenant: ['a'] }),
+				newInsertState(),
+				deps,
+			),
+		).rejects.toThrow('"tenant" is indexed as TAG and has an array value');
 	});
 
 	it.each([

@@ -1,11 +1,11 @@
 import { Document } from '@langchain/core/documents';
-import { GlideFt } from '@valkey/valkey-glide';
+import { Batch, GlideFt } from '@valkey/valkey-glide';
 
 import { normalizeIndexInfo } from '../nodes/ValkeyVectorStore/shared/indexSchema';
 import { N8nValkeyVectorStore } from '../nodes/ValkeyVectorStore/shared/filteredStore';
 import { buildRetrieveStore } from '../nodes/ValkeyVectorStore/shared/retrieve';
 import type { StoreConfig } from '../nodes/ValkeyVectorStore/shared/config';
-import { HASH_INDEX, JSON_INDEX } from './fixtures/ftInfo';
+import { HASH_INDEX, JSON_INDEX, RECORDED_JSON_INDEX_1_2 } from './fixtures/ftInfo';
 
 const config: StoreConfig = {
 	indexName: 'kb',
@@ -47,6 +47,67 @@ describe('buildRetrieveStore', () => {
 		).rejects.toThrow('Storage Type JSON is not implemented yet');
 		expect(readInfo).not.toHaveBeenCalled();
 		expect(c.close).toHaveBeenCalled();
+	});
+
+	it('Update mode with Storage Type JSON is not blocked and writes a JSON document', async () => {
+		const c = { close: jest.fn(), exec: jest.fn(async () => []) };
+		const store = await buildRetrieveStore(
+			c as never,
+			{ ...config, keyPrefix: 'doc:', storageType: 'JSON', updateMode: true, ttl: 60 },
+			embeddings,
+			[],
+			async () => normalizeIndexInfo(RECORDED_JSON_INDEX_1_2),
+		);
+		jest.spyOn(store, 'checkIndexExists').mockResolvedValue(true);
+		const ftCreate = jest.spyOn(GlideFt, 'create');
+		const ftInfo = jest.spyOn(GlideFt, 'info');
+		const hset = jest.spyOn(Batch.prototype, 'hset');
+		const custom = jest.spyOn(Batch.prototype, 'customCommand');
+		const expire = jest.spyOn(Batch.prototype, 'expire');
+		try {
+			const vectors = [[0.1, 0.2, 0.3, 0.4]];
+			await expect(
+				store.addVectors(
+					vectors,
+					[new Document({ pageContent: 'new', metadata: { tenant: 'a' } })],
+					{
+						ids: ['faq-1'],
+					},
+				),
+			).resolves.toEqual(['faq-1']);
+			expect(hset).not.toHaveBeenCalled();
+			expect(ftCreate).not.toHaveBeenCalled();
+			expect(ftInfo).not.toHaveBeenCalled();
+			const args = custom.mock.calls[0][0] as string[];
+			expect(args.slice(0, 3)).toEqual(['JSON.SET', 'doc:faq-1', '$']);
+			expect(JSON.parse(args[3])).toEqual({
+				content: 'new',
+				metadata: { tenant: 'a' },
+				content_vector: [0.1, 0.2, 0.3, 0.4],
+			});
+			expect(expire).toHaveBeenCalledWith('doc:faq-1', 60);
+		} finally {
+			ftCreate.mockRestore();
+			ftInfo.mockRestore();
+			hset.mockRestore();
+			custom.mockRestore();
+			expire.mockRestore();
+		}
+	});
+
+	it('Update mode with Storage Type JSON rejects a TAG array', async () => {
+		const store = await buildRetrieveStore(
+			{ close: jest.fn(), exec: jest.fn() } as never,
+			{ ...config, keyPrefix: 'doc:', storageType: 'JSON', updateMode: true },
+			embeddings,
+			[],
+			async () => normalizeIndexInfo(RECORDED_JSON_INDEX_1_2),
+		);
+		await expect(
+			store.addDocuments([new Document({ pageContent: 'x', metadata: { tenant: ['a'] } })], {
+				ids: ['faq-1'],
+			}),
+		).rejects.toThrow('"tenant" is indexed as TAG and has an array value');
 	});
 
 	it('fails for an invalid filter', async () => {

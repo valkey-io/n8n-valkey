@@ -26,7 +26,8 @@ export async function buildRetrieveStore(
 	readInfo: (client: ValkeyClient, indexName: string) => Promise<IndexInfo | null> = readIndexInfo,
 ): Promise<N8nValkeyVectorStore> {
 	try {
-		assertStorageImplemented(config);
+		// Update mode only writes, and writes JSON documents; the read modes are not built yet.
+		if (!config.updateMode) assertStorageImplemented(config);
 		const info = await readInfo(client, config.indexName);
 		if (!info) throw missingIndexError(config.indexName);
 
@@ -49,6 +50,8 @@ export async function buildRetrieveStore(
 				metadataFields: fields,
 				updateMode: config.updateMode,
 				idField: config.idField,
+				storageType: config.storageType,
+				metric: config.metric,
 			},
 		);
 	} catch (error) {
