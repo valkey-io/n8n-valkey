@@ -1,4 +1,5 @@
 import {
+	jsonReturnFields,
 	parseJsonSearchResults,
 	sortNearestFirst,
 } from '../nodes/ValkeyVectorStore/shared/jsonSearch';
@@ -19,8 +20,10 @@ describe('parseJsonSearchResults', () => {
 				{
 					key: 'doc:a',
 					fields: [
-						['$.metadata', '{"tenant":"a","n":1,"nested":{"x":true}}'],
-						['$.content', 'hello'],
+						[
+							'$',
+							'{"content":"hello","metadata":{"tenant":"a","n":1,"nested":{"x":true}},"content_vector":[1,0]}',
+						],
 						['vector_score', '0.25'],
 					],
 				},
@@ -35,38 +38,55 @@ describe('parseJsonSearchResults', () => {
 		expect(score).toBe(0.25);
 	});
 
-	it('decodes the escapes the server leaves in a string value', () => {
-		// Recorded on valkey-search 1.0.3: a string value comes back JSON-encoded without its outer quotes.
+	it('returns a string value unchanged from the whole document', () => {
+		// The same text comes back on valkey-search 1.0.3 and 1.2.1 when the whole document is returned.
+		const content = 'q"uote \\ \n tab\t é 😀 \\n not-an-escape';
 		const results = parseJsonSearchResults(
 			reply([
 				{
 					key: 'doc:a',
 					fields: [
-						['$.metadata', '{}'],
-						['$.content', 'q\\"uote \\\\ \\n tab\\t é 😀'],
+						['$', JSON.stringify({ content, metadata: { s: 'x"y' } })],
 						['vector_score', '0'],
 					],
 				},
 			]),
 			config,
 		);
-		expect(results[0][0].pageContent).toBe('q"uote \\ \n tab\t é 😀');
+		expect(results[0][0].pageContent).toBe(content);
+		expect(results[0][0].metadata).toEqual({ s: 'x"y' });
 	});
 
-	it('gives empty content when the server leaves the field out, and empty metadata when it is not an object', () => {
+	it('reads the keys that are set as Content Key and Metadata Key', () => {
 		const results = parseJsonSearchResults(
 			reply([
 				{
 					key: 'doc:a',
 					fields: [
-						['$.metadata', '[1]'],
+						['$', '{"text":"t","meta":{"a":1},"content":"no","metadata":{"b":2}}'],
+						['vector_score', '0'],
+					],
+				},
+			]),
+			{ keyPrefix: 'doc:', contentKey: 'text', metadataKey: 'meta' },
+		);
+		expect([results[0][0].pageContent, results[0][0].metadata]).toEqual(['t', { a: 1 }]);
+	});
+
+	it('gives empty content when the document has none, and empty metadata when it is not an object', () => {
+		const results = parseJsonSearchResults(
+			reply([
+				{
+					key: 'doc:a',
+					fields: [
+						['$', '{"metadata":[1]}'],
 						['vector_score', '0'],
 					],
 				},
 				{
 					key: 'doc:b',
 					fields: [
-						['$.metadata', 'not json'],
+						['$', 'not json'],
 						['vector_score', '0'],
 					],
 				},
@@ -85,11 +105,11 @@ describe('parseJsonSearchResults', () => {
 				{
 					key: 'other:1',
 					fields: [
-						['$.content', 'x'],
+						['$', '{"content":"x"}'],
 						['vector_score', '1'],
 					],
 				},
-				{ key: 'doc:2', fields: [['$.content', 'y']] },
+				{ key: 'doc:2', fields: [['$', '{"content":"y"}']] },
 			]),
 			config,
 		);
@@ -100,7 +120,7 @@ describe('parseJsonSearchResults', () => {
 		const hit = (key: string, score: string) => ({
 			key,
 			fields: [
-				['$.content', key],
+				['$', JSON.stringify({ content: key })],
 				['vector_score', score],
 			] as Array<[string, string]>,
 		});
@@ -119,6 +139,15 @@ describe('parseJsonSearchResults', () => {
 	it('returns nothing for an empty or unexpected reply', () => {
 		expect(parseJsonSearchResults([0, []] as never, config)).toEqual([]);
 		expect(parseJsonSearchResults(null as never, config)).toEqual([]);
+	});
+});
+
+describe('jsonReturnFields', () => {
+	it('returns the whole document and the score', () => {
+		expect(jsonReturnFields()).toEqual([
+			{ fieldIdentifier: '$' },
+			{ fieldIdentifier: 'vector_score' },
+		]);
 	});
 });
 

@@ -13,8 +13,8 @@ In scope:
 
 - Connecting to a Valkey server (standalone or cluster mode) that has the Valkey Search module
   loaded, for example the `valkey/valkey-bundle` image.
-- Storing documents as Valkey hashes and indexing metadata as TAG or NUMERIC fields for
-  filtering.
+- Storing documents as Valkey hashes (the default) or as JSON documents (option **Storage Type**,
+  needs the valkey-json module), and indexing metadata as TAG or NUMERIC fields for filtering.
 - The self-hosted path with no cloud account required. Managed services that provide Valkey
   Search may be documented as clearly labeled optional sections.
 
@@ -33,6 +33,7 @@ n8n's Redis Vector Store node does not work with Valkey because it creates `TEXT
 - [Credentials](#credentials)
 - [Operation modes](#operation-modes)
 - [Options](#options)
+  - [Storage Type](#storage-type)
 - [Metadata fields and filtering](#metadata-fields-and-filtering)
 - [Document IDs and Update](#document-ids-and-update)
 - [Errors](#errors)
@@ -51,7 +52,8 @@ The package depends on `@valkey/valkey-glide`, which ships a native binary. Preb
 
 - Valkey with the ValkeySearch module. CI tests two `valkey/valkey-bundle` images: `8.1.11` (ValkeySearch 1.0.x) and `9.1.4` (ValkeySearch 1.2.x). Valkey 8.2 with ValkeySearch (for example Amazon ElastiCache for Valkey 8.2) is supported. CI does not test 8.2, so CI tests do not cover this support statement.
 - **Standalone and cluster mode.** Enable **Cluster Mode** in the credential to connect to a cluster-mode server.
-- **HASH storage only.** Each document is a Valkey hash. Indexes created `ON JSON` are rejected.
+- **Storage Type: HASH (default) or JSON.** With HASH, each document is a Valkey hash. With JSON, each document is a JSON document and the index is created `ON JSON`. JSON needs the valkey-json module on the server. The `valkey/valkey-bundle` images include it. See [Storage Type](#storage-type).
+- **JSON metadata filters on valkey-search 1.0.x in cluster mode.** TAG and NUMERIC metadata filters on a JSON index fail on valkey-search 1.0.x (for example `valkey-bundle` 8.1.x) in cluster mode. See [Storage Type](#storage-type). Use HASH on such servers.
 - **No TEXT fields and no full-text search.** Only the vector is indexed by default; metadata can be indexed as TAG or NUMERIC.
 
 ## Credentials
@@ -87,9 +89,10 @@ These **Index Options** must be the same in every node that uses an index:
 | Option | Default | Description |
 |---|---|---|
 | Key Prefix | `doc:<index name>:` | Keys the documents are stored under. The index covers this prefix. When the index name contains `:`, a Key Prefix is required, because the default prefix could otherwise overlap the prefix of another index. |
-| Content Key | `content` | Hash field holding the document text |
-| Metadata Key | `metadata` | Hash field holding the metadata as JSON |
-| Vector Key | `content_vector` | Hash field holding the embedding |
+| Content Key | `content` | Hash field (JSON field with Storage Type JSON) holding the document text |
+| Metadata Key | `metadata` | Hash field holding the metadata as JSON (with Storage Type JSON, the JSON field holding the metadata object) |
+| Vector Key | `content_vector` | Hash field (JSON field with Storage Type JSON) holding the embedding |
+| Storage Type | HASH | HASH or JSON. How each document is stored. JSON needs the valkey-json module on the server. See [Storage Type](#storage-type). |
 | Distance Metric | Cosine | Cosine, Euclidean (L2) or Inner Product (IP) |
 | ID Metadata Field | empty (random IDs) | Metadata field whose value is each document's ID. See [Document IDs and Update](#document-ids-and-update). |
 
@@ -104,6 +107,24 @@ These **Index Options** must be the same in every node that uses an index:
 The vector dimension is taken from the connected Embeddings model when the index is created.
 
 The index schema is fixed when the index is created. To change it (another embeddings model, metric or metadata fields), use **Delete Index and Documents**, or a new index name and key prefix.
+
+### Storage Type
+
+**Storage Type** is an Index Option and has two values:
+
+- **HASH** (default). Each document is a Valkey hash. The embedding is stored as binary and the metadata as a JSON string in one hash field. Indexes made by earlier versions of this node are HASH indexes.
+- **JSON**. Each document is a JSON document, written with `JSON.SET`, and the index is created `ON JSON`. The document holds the content as a string, the metadata as an object and the embedding as an array of numbers, under the Content Key, Metadata Key and Vector Key. The server needs the valkey-json module (the `valkey/valkey-bundle` images include it). Metadata fields that you index as TAG or NUMERIC use the attribute name `metadata_<name>` in the index (with the default Metadata Key), without a dot.
+
+Use the same Storage Type in every node that uses an index. If the Storage Type does not match the data type of an existing index, the node stops with an error, in both directions. To change the storage of an index, use **Delete Index and Documents**, or a new index name and key prefix.
+
+Limits of JSON storage:
+
+- **Metadata filters in cluster mode on valkey-search 1.0.x.** On valkey-search 1.0.x in cluster mode, a TAG or NUMERIC metadata filter on a JSON index fails with `Index field '$.metadata.<name>' not exists`. Tested: `valkey-bundle` 8.1.11 (valkey-search 1.0.3) in cluster mode fails. It works in standalone mode on 8.1.11, and in standalone and cluster mode on `valkey-bundle` 9.1.4 (valkey-search 1.2.x). Amazon ElastiCache for Valkey 8.2 uses valkey-search 1.0.x, so it can be affected when cluster mode is enabled. The project did not test ElastiCache. On such a server, use Storage Type HASH.
+- **TAG fields cannot hold arrays.** With JSON, valkey-search does not find a document whose TAG field has an array value. The node therefore stops an insert whose TAG field has an array value (error code `invalid-metadata`). Use a comma-separated string, for example `a,b`, which is indexed as the tags `a` and `b`. Or use Storage Type HASH.
+
+### Result order
+
+Get Many and the retrieve modes return the closest documents first, with both storage types. valkey-search 1.0.x in cluster mode returns the nearest-neighbor results farthest first, so the node sorts the results by score in the client.
 
 ### Using Delete Index and Documents safely
 
@@ -161,9 +182,9 @@ To use your own IDs, add the ID to each document's metadata in the Document Load
 The node stops with an error instead of returning partial or empty results when something is wrong. Among others:
 
 - The index does not exist (retrieve modes).
-- The existing index does not match the node: JSON storage, another key prefix, vector key, distance metric or dimension, or a declared metadata field missing.
+- The existing index does not match the node: another Storage Type, another key prefix, vector key, distance metric or dimension, or a declared metadata field missing.
 - A filter names a field that is not indexed, uses an operator for the wrong type, or has a non-numeric NUMERIC value.
-- A document's metadata does not match a declared field type.
+- A document's metadata does not match a declared field type. With Storage Type JSON, this includes a TAG field that has an array value.
 - With ID Metadata Field set: a document's ID is missing, empty or repeated in one run.
 - Update: the ID is empty, or the ID field in the new metadata differs from it. Content is empty or not text, or an Options > Metadata field has no name, surrounding spaces, or appears twice.
 - The Document Loader produced no documents.
@@ -225,11 +246,18 @@ This section is optional. It is for users who run Valkey on [Amazon ElastiCache]
 
 Click **Test connection** to check the credential. If the test times out, check the security group rule, the network path from n8n to the VPC, and that SSL/TLS is on.
 
+HASH is the default Storage Type and works with these steps. Metadata filters on a JSON index can fail on valkey-search 1.0.x with cluster mode enabled. See [Storage Type](#storage-type).
+
 ## Troubleshooting
 
 | Error | Cause |
 |---|---|
 | `The ValkeySearch module is not available on this server` | The server runs Valkey without ValkeySearch, for example the plain `valkey/valkey` image. Use `valkey/valkey-bundle` or another Valkey server with ValkeySearch loaded (see [Requirements and limitations](#requirements-and-limitations) for the tested versions). |
+| `Index "…" uses JSON storage. This node supports only HASH indexes with Storage Type HASH. Set Storage Type to JSON to use this index, or recreate it.` | The index was created with Storage Type JSON, and the node has Storage Type HASH. Set Storage Type to JSON in the node, or recreate the index (see [Storage Type](#storage-type)). |
+| `Index "…" uses HASH storage, but Storage Type is JSON. Set Storage Type to HASH to use this index, or recreate it.` | The index is a HASH index (for example made by an earlier version), and the node has Storage Type JSON. Set Storage Type to HASH, or recreate the index. |
+| An error from the server when you insert with Storage Type JSON | The server may not have the valkey-json module. Use `valkey/valkey-bundle` or load valkey-json. The node shows the server's error as the server reported it, and has no special message for this case. |
+| `Document N: metadata field "…" is indexed as TAG and has an array value. With Storage Type JSON a TAG array cannot be searched. …` | With Storage Type JSON, a TAG field cannot hold an array. Use a comma-separated string, or Storage Type HASH. |
+| `Index field '$.metadata.<name>' not exists` | A TAG or NUMERIC metadata filter on a JSON index, on valkey-search 1.0.x in cluster mode. Use Storage Type HASH, or a server with valkey-search 1.2.x. See [Storage Type](#storage-type). |
 | `Index "…" has vector dimension X, but the connected embeddings produce Y` | The Embeddings model differs from the one the index was built with. |
 | Connection test times out | Check the host, port, security groups, and whether the server requires TLS. |
 

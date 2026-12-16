@@ -426,7 +426,7 @@ describe('N8nValkeyVectorStore with Storage Type JSON', () => {
 
 	afterEach(() => jest.restoreAllMocks());
 
-	it('searches with the filter on the dotless attributes and returns the JSON paths', async () => {
+	it('searches with the filter on the dotless attributes and returns the whole document', async () => {
 		const store = await jsonStore([
 			{ field: 'tenant', operator: 'is', value: 'a' },
 			{ field: 'year', operator: 'between', value: 2020, valueTo: 2024 },
@@ -445,11 +445,7 @@ describe('N8nValkeyVectorStore with Storage Type JSON', () => {
 		);
 		expect(options).toEqual({
 			params: [{ key: 'vector', value: Buffer.from(new Float32Array(query).buffer) }],
-			returnFields: [
-				{ fieldIdentifier: '$.metadata' },
-				{ fieldIdentifier: '$.content' },
-				{ fieldIdentifier: 'vector_score' },
-			],
+			returnFields: [{ fieldIdentifier: '$' }, { fieldIdentifier: 'vector_score' }],
 			limit: { offset: 0, count: 3 },
 			dialect: 2,
 		});
@@ -474,16 +470,14 @@ describe('N8nValkeyVectorStore with Storage Type JSON', () => {
 				[
 					'doc:3',
 					[
-						['$.metadata', '{"tenant":"a","year":2030}'],
-						['$.content', 'three'],
+						['$', '{"content":"three","metadata":{"tenant":"a","year":2030}}'],
 						['vector_score', '1'],
 					],
 				],
 				[
 					'doc:1',
 					[
-						['$.metadata', '{"tenant":"a","year":2020}'],
-						['$.content', 'one \\"x\\"'],
+						['$', '{"content":"one \\"x\\"","metadata":{"tenant":"a","year":2020}}'],
 						['vector_score', '0'],
 					],
 				],

@@ -14,6 +14,8 @@ const VALKEY_NODE_VERSION = 1.3;
 export interface StoreLocation {
 	indexName: string;
 	keyPrefix: string;
+	/** The node's Storage Type option. Unset leaves the option at its default, HASH. */
+	storageType?: 'HASH' | 'JSON';
 }
 
 export interface SupportDocument {
@@ -119,7 +121,11 @@ function chatModelNode(): WorkflowNode {
 }
 
 function indexOptions(store: StoreLocation): Record<string, unknown> {
-	return { keyPrefix: store.keyPrefix, idMetadataField: 'docId' };
+	return {
+		keyPrefix: store.keyPrefix,
+		idMetadataField: 'docId',
+		...(store.storageType ? { storageType: store.storageType } : {}),
+	};
 }
 
 function metadataFilter(conditions: FilterCondition[]): Record<string, unknown> {

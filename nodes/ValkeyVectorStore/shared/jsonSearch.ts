@@ -2,7 +2,6 @@ import { Document } from '@langchain/core/documents';
 import { GlideFt } from '@valkey/valkey-glide';
 
 import type { ValkeyClient } from './client';
-import { jsonPath } from './indexSchema';
 
 /** The alias of the KNN distance in the query, the same one the library uses for HASH. */
 export const SCORE_FIELD = 'vector_score';
@@ -24,33 +23,25 @@ function asText(value: unknown): string {
 }
 
 /**
- * valkey-search returns a JSON string value as its JSON-encoded body without
- * the outer quotes (`q"uote` comes back as `q\"uote`, checked on 1.0.3), and
- * leaves out an empty string. Decodes it; falls back to the raw text.
+ * The JSON path of the whole document. A search returns the document as one
+ * JSON text and the node reads content and metadata from it. A string field
+ * returned alone is not the same on all servers: valkey-search 1.0.3 returns
+ * it JSON-encoded without the outer quotes (and leaves out an empty string),
+ * 1.2.1 returns it unchanged (checked live on both). The whole document is the
+ * same on both.
  */
-function decodeJsonString(raw: string): string {
-	try {
-		const decoded: unknown = JSON.parse(`"${raw}"`);
-		return typeof decoded === 'string' ? decoded : raw;
-	} catch {
-		return raw;
-	}
-}
+const DOCUMENT_PATH = '$';
 
-/** The JSON paths a JSON search returns for each hit: the metadata object, the content and the score. */
-export function jsonReturnFields(config: Pick<JsonSearchConfig, 'contentKey' | 'metadataKey'>) {
-	return [
-		{ fieldIdentifier: jsonPath(config.metadataKey) },
-		{ fieldIdentifier: jsonPath(config.contentKey) },
-		{ fieldIdentifier: SCORE_FIELD },
-	];
+/** The JSON paths a JSON search returns for each hit: the whole document and the score. */
+export function jsonReturnFields() {
+	return [{ fieldIdentifier: DOCUMENT_PATH }, { fieldIdentifier: SCORE_FIELD }];
 }
 
 /**
  * Parses an FT.SEARCH reply for a JSON index into document and distance
- * pairs, nearest first. The reply has the JSON paths as field names
- * (`$.metadata`, `$.content`) and `vector_score` for the distance. Documents
- * without a score are skipped. The sort is stable, so equal scores keep the
+ * pairs, nearest first. The reply has the whole document as JSON text under
+ * the field `$` and `vector_score` for the distance. Documents without a
+ * score are skipped. The sort is stable, so equal scores keep the
  * order the server returned them in.
  */
 export function parseJsonSearchResults(
@@ -60,8 +51,6 @@ export function parseJsonSearchResults(
 	const found: [Document, number][] = [];
 	const hits = Array.isArray(results) && results.length > 1 ? results[1] : undefined;
 	if (!Array.isArray(hits)) return found;
-	const metadataPath = jsonPath(config.metadataKey);
-	const contentPath = jsonPath(config.contentKey);
 	for (const hit of hits) {
 		if (!Array.isArray(hit?.value)) continue;
 		const fields: Record<string, unknown> = {};
@@ -71,15 +60,21 @@ export function parseJsonSearchResults(
 			}
 		}
 		if (fields[SCORE_FIELD] === undefined) continue;
-		let metadata: Record<string, unknown> = {};
+		let stored: Record<string, unknown> = {};
 		try {
-			const parsed: unknown = JSON.parse(asText(fields[metadataPath]) || '{}');
+			const parsed: unknown = JSON.parse(asText(fields[DOCUMENT_PATH]));
 			if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-				metadata = parsed as Record<string, unknown>;
+				stored = parsed as Record<string, unknown>;
 			}
 		} catch {
-			metadata = {};
+			stored = {};
 		}
+		const rawMetadata = stored[config.metadataKey];
+		const metadata =
+			rawMetadata && typeof rawMetadata === 'object' && !Array.isArray(rawMetadata)
+				? (rawMetadata as Record<string, unknown>)
+				: {};
+		const content = stored[config.contentKey];
 		const key = hit.key !== undefined ? asText(hit.key) : undefined;
 		found.push([
 			new Document({
@@ -87,7 +82,7 @@ export function parseJsonSearchResults(
 					key !== undefined && key.startsWith(config.keyPrefix)
 						? key.slice(config.keyPrefix.length)
 						: key,
-				pageContent: decodeJsonString(asText(fields[contentPath])),
+				pageContent: typeof content === 'string' ? content : '',
 				metadata,
 			}),
 			Number(asText(fields[SCORE_FIELD])),
@@ -118,7 +113,7 @@ export async function searchJson(
 ): Promise<[Document, number][]> {
 	const reply = await GlideFt.search(client, config.indexName, queryString, {
 		params: [{ key: 'vector', value: vector }],
-		returnFields: jsonReturnFields(config),
+		returnFields: jsonReturnFields(),
 		limit: { offset: 0, count: k },
 		dialect: 2,
 	});
