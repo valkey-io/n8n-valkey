@@ -59,12 +59,13 @@ Create a **Valkey API** credential:
 
 | Field | Default | Notes |
 |---|---|---|
-| Host | | Required |
+| Cluster Mode | off | Turn on to connect to a cluster-mode server. Database Number is ignored, because a cluster has no logical databases. |
+| Host | | Required. For a cluster, use any node or the configuration endpoint. |
 | Port | 6379 | |
 | Username | | ACL user. Empty uses the default user. |
 | Password | | Stored as a secret |
-| SSL/TLS | off | Required when the server has in-transit encryption enabled |
-| Database Number | 0 | |
+| SSL/TLS | on | Required when the server has in-transit encryption enabled. Turn it off for a local server without TLS, for example the self-hosted Docker example. |
+| Database Number | 0 | Logical database to select. Hidden and ignored when Cluster Mode is on. |
 
 **Test connection** connects with these settings, runs `PING`, and shows the server's error if it fails. It times out after a few seconds rather than hanging, for example when the server needs TLS and TLS is off.
 
@@ -178,7 +179,7 @@ docker run -d --name valkey -p 127.0.0.1:6379:6379 valkey/valkey-bundle:latest
 
 If n8n runs in Docker too, put both containers on one network and use the Valkey container name as the host. Set a password (`--requirepass` or an ACL user) for anything beyond local testing.
 
-In n8n, create a Valkey API credential with host `localhost`, port `6379`, then build a workflow: **Default Data Loader** + an **Embeddings** node → **Valkey Vector Store** (Insert Documents).
+In n8n, create a Valkey API credential with host `localhost`, port `6379`, and SSL/TLS **off**. The credential default for SSL/TLS is on, and this Docker example has no TLS. Then build a workflow: **Default Data Loader** + an **Embeddings** node → **Valkey Vector Store** (Insert Documents).
 
 ## Setup: managed/hosted Valkey
 
