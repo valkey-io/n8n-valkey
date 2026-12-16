@@ -2,6 +2,30 @@
 
 An n8n community node that uses [Valkey](https://valkey.io/) with the ValkeySearch module as a vector store for AI workflows: semantic search, retrieval-augmented generation (RAG) and agent tools.
 
+## Scope
+
+This node is for **self-hosted n8n users who want to use Valkey with the
+[Valkey Search](https://valkey.io/topics/search/) module as a vector store** — storing
+embeddings in Valkey and querying them from n8n's AI/LangChain nodes (Insert, retrieve, and
+retrieve-as-tool workflows).
+
+In scope:
+
+- Connecting to a Valkey server (standalone or cluster mode) that has the Valkey Search module
+  loaded, for example the `valkey/valkey-bundle` image.
+- Storing documents as Valkey hashes and indexing metadata as TAG or NUMERIC fields for
+  filtering.
+- The self-hosted path with no cloud account required. Managed services that provide Valkey
+  Search may be documented as clearly labeled optional sections.
+
+Out of scope:
+
+- Valkey servers without the Valkey Search module (the node needs `FT.*` commands).
+- Full-text search and `TEXT` fields; only vector search with TAG/NUMERIC metadata filters is
+  supported.
+- Being a general-purpose Valkey client — this node is specifically a vector store for n8n.
+- Vector stores other than Valkey, and non-n8n integrations.
+
 n8n's Redis Vector Store node does not work with Valkey because it creates `TEXT` index fields, which ValkeySearch rejects (`Unknown argument 'TEXT'`, [n8n issue #21361](https://github.com/n8n-io/n8n/issues/21361)). This node stores documents without any `TEXT` field. It is built on [`@langchain/valkey`](https://github.com/valkey-io/langchainjs-valkey).
 
 - [Installation](#installation)
@@ -184,3 +208,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for building, testing and the pre-commit 
 ## Version history
 
 See [CHANGELOG.md](CHANGELOG.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+BSD 3-Clause — see [LICENSE](LICENSE).
