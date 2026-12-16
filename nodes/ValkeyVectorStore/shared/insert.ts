@@ -5,7 +5,12 @@ import { ValkeyVectorStore as LangchainValkeyVectorStore } from '@langchain/valk
 import type { ValkeyClient } from './client';
 import { clearIndex } from './clearIndex';
 import type { InsertConfig } from './config';
-import { toCompatibilityConfig, toLibraryConfig, validateMetadataKey } from './config';
+import {
+	assertStorageImplemented,
+	toCompatibilityConfig,
+	toLibraryConfig,
+	validateMetadataKey,
+} from './config';
 import { ValkeyUserError, classifyFtError, messageOf } from './errors';
 import { hasOwn, toCustomSchema } from './filters';
 import { assertCompatible, metadataFields, readIndexInfo } from './indexSchema';
@@ -216,6 +221,7 @@ export async function insertBatch(
 	state: InsertState,
 	deps: InsertDeps,
 ): Promise<void> {
+	assertStorageImplemented(config);
 	if (documents.length === 0) return;
 
 	validateMetadataKey(config.metadataKey);

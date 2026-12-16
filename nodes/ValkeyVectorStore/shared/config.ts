@@ -5,8 +5,13 @@ import type { ICredentialDataDecryptedObject } from 'n8n-workflow';
 import { ValkeyUserError, messageOf } from './errors';
 import type { ValkeyErrorCode } from './errors';
 import type { FilterConditionRow } from './filters';
-import { DISTANCE_METRICS, isDistanceMetric } from './indexSchema';
-import type { CompatibilityConfig, DistanceMetric, MetadataField } from './indexSchema';
+import { DISTANCE_METRICS, STORAGE_TYPES, isDistanceMetric, isStorageType } from './indexSchema';
+import type {
+	CompatibilityConfig,
+	DistanceMetric,
+	MetadataField,
+	StorageType,
+} from './indexSchema';
 
 /** Reads node parameters; matches IExecuteFunctions / ISupplyDataFunctions / ILoadOptionsFunctions usage. */
 export type ParamReader = (name: string, fallback: unknown) => unknown;
@@ -31,6 +36,8 @@ export interface StoreConfig {
 	metric: DistanceMetric;
 	/** ID Metadata Field: metadata field holding each document's ID. Unset means random IDs. */
 	idField?: string;
+	/** Storage Type option. Set only for JSON; unset means HASH (the default). */
+	storageType?: StorageType;
 }
 
 export interface InsertConfig extends StoreConfig {
@@ -186,6 +193,14 @@ export function readStoreConfig(get: ParamReader): StoreConfig {
 		);
 	}
 
+	const storageType = nonEmpty('Storage Type', options.storageType, 'HASH').toUpperCase();
+	if (!isStorageType(storageType)) {
+		throw new ValkeyUserError(
+			`Storage Type "${storageType}" is not supported. Use ${STORAGE_TYPES.join(', ')}.`,
+			'invalid-parameter',
+		);
+	}
+
 	const idField = text('ID Metadata Field', options.idMetadataField).trim();
 	const metadataKey = nonEmpty('Metadata Key', options.metadataKey, 'metadata');
 	validateMetadataKey(metadataKey);
@@ -210,7 +225,22 @@ export function readStoreConfig(get: ParamReader): StoreConfig {
 		vectorKey: nonEmpty('Vector Key', options.vectorKey, 'content_vector'),
 		metric,
 		...(idField ? { idField } : {}),
+		...(storageType === 'JSON' ? { storageType } : {}),
 	};
+}
+
+/**
+ * Storage Type JSON can be selected and its index schema is checked, but the
+ * JSON write and search paths are not built yet. Fails at the point of use so
+ * JSON never silently writes or reads HASH data.
+ */
+export function assertStorageImplemented(config: Pick<StoreConfig, 'storageType'>): void {
+	if (config.storageType === 'JSON') {
+		throw new ValkeyUserError(
+			'Storage Type JSON is not implemented yet. Set Storage Type to HASH.',
+			'invalid-parameter',
+		);
+	}
 }
 
 /**
@@ -404,5 +434,6 @@ export function toCompatibilityConfig(config: StoreConfig): CompatibilityConfig 
 		vectorKey: config.vectorKey,
 		metadataKey: config.metadataKey,
 		metric: config.metric,
+		...(config.storageType ? { storageType: config.storageType } : {}),
 	};
 }

@@ -1,5 +1,11 @@
 import { GlideFt } from '@valkey/valkey-glide';
-import type { FtInfoReturnType, GlideClient, GlideClusterClient } from '@valkey/valkey-glide';
+import type {
+	Field,
+	FtCreateOptions,
+	FtInfoReturnType,
+	GlideClient,
+	GlideClusterClient,
+} from '@valkey/valkey-glide';
 
 import { SEARCH_MODULE_MISSING, ValkeyUserError, classifyFtError } from './errors';
 
@@ -13,6 +19,28 @@ export function isDistanceMetric(value: string): value is DistanceMetric {
 	return (DISTANCE_METRICS as readonly string[]).includes(value);
 }
 export type MetadataFieldType = 'TAG' | 'NUMERIC';
+
+export const STORAGE_TYPES = ['HASH', 'JSON'] as const;
+/** How each document is stored: a Valkey hash (default) or a JSON document (valkey-json). */
+export type StorageType = (typeof STORAGE_TYPES)[number];
+
+export function isStorageType(value: string): value is StorageType {
+	return (STORAGE_TYPES as readonly string[]).includes(value);
+}
+
+/** JSON path of a top-level document field, e.g. `$.content_vector`. */
+export function jsonPath(...parts: string[]): string {
+	return `$.${parts.join('.')}`;
+}
+
+/**
+ * Query attribute (the `AS` alias) of a JSON metadata field. It has no dot:
+ * valkey-search 1.2.x rejects a dotted alias, and 1.0.x accepts it but cannot
+ * query it. It is the same name the HASH layout uses for the hash field.
+ */
+export function jsonMetadataAttribute(metadataKey: string, name: string): string {
+	return `${metadataKey}_${name}`;
+}
 
 export interface IndexField {
 	/** Hash field the index reads, e.g. `metadata_source` or `content_vector`. */
@@ -191,12 +219,17 @@ export function normalizeIndexInfo(raw: FtInfoReturnType | Record<string, Raw>):
  * and CASESENSITIVE setting, so writes match the index. Selected by hash
  * field, so a field queried under another name is returned too;
  * assertCompatible rejects such an index.
+ *
+ * On a JSON index the fields are selected by JSON path, `$.<metadataKey>.<name>`
+ * (one level, no dot in the name).
  */
 export function metadataFields(info: IndexInfo, metadataKey: string): MetadataField[] {
-	const prefix = `${metadataKey}_`;
+	const isJson = info.dataType === 'JSON';
+	const prefix = isJson ? `${jsonPath(metadataKey)}.` : `${metadataKey}_`;
 	const result: MetadataField[] = [];
 	for (const field of info.fields) {
 		if (!field.identifier.startsWith(prefix)) continue;
+		if (isJson && field.identifier.slice(prefix.length).includes('.')) continue;
 		if (field.type !== 'TAG' && field.type !== 'NUMERIC') continue;
 		const metadata: MetadataField = {
 			name: field.identifier.slice(prefix.length),
@@ -247,6 +280,8 @@ export interface CompatibilityConfig {
 	dimension?: number;
 	/** Insert only: metadata fields the user declared. */
 	declaredFields?: MetadataField[];
+	/** Storage Type option. An unset value means HASH. */
+	storageType?: StorageType;
 }
 
 const RECREATE_HINT =
@@ -264,18 +299,26 @@ export function assertCompatible(
 ): IndexVectorField {
 	const idx = `Index "${config.indexName}"`;
 
-	if (info.dataType !== 'HASH') {
+	const storageType = config.storageType ?? 'HASH';
+	if (info.dataType !== storageType) {
 		if (info.dataType === 'JSON') {
 			throw new ValkeyUserError(
-				`${idx} uses JSON storage. This node supports only HASH indexes. ${RECREATE_HINT}`,
+				`${idx} uses JSON storage. This node supports only HASH indexes with Storage Type HASH. Set Storage Type to JSON to use this index, or recreate it. ${RECREATE_HINT}`,
+				'index-incompatible',
+			);
+		}
+		if (info.dataType === 'HASH') {
+			throw new ValkeyUserError(
+				`${idx} uses HASH storage, but Storage Type is ${storageType}. Set Storage Type to HASH to use this index, or recreate it. ${RECREATE_HINT}`,
 				'index-incompatible',
 			);
 		}
 		throw new ValkeyUserError(
-			`${idx} uses ${info.dataType || 'an unknown'} storage. This node supports only HASH indexes.`,
+			`${idx} uses ${info.dataType || 'an unknown'} storage. This node supports only HASH and JSON indexes.`,
 			'index-incompatible',
 		);
 	}
+	const isJson = storageType === 'JSON';
 
 	if (!info.prefixes.includes(config.keyPrefix)) {
 		throw new ValkeyUserError(
@@ -284,11 +327,13 @@ export function assertCompatible(
 		);
 	}
 
-	const vector = info.vectors.find((v) => v.name === config.vectorKey);
+	// A JSON index names the vector field by its JSON path.
+	const vectorIdentifier = isJson ? jsonPath(config.vectorKey) : config.vectorKey;
+	const vector = info.vectors.find((v) => v.name === vectorIdentifier);
 	if (!vector) {
 		const found = info.vectors.map((v) => `"${v.name}"`).join(', ') || 'none';
 		throw new ValkeyUserError(
-			`${idx} has no VECTOR field named "${config.vectorKey}" (vector fields found: ${found}). Set Vector Key to match the index.`,
+			`${idx} has no VECTOR field named "${vectorIdentifier}" (vector fields found: ${found}). Set Vector Key to match the index.`,
 			'index-incompatible',
 		);
 	}
@@ -312,36 +357,68 @@ export function assertCompatible(
 	// expect makes every query fail on the server.
 	if (vector.attribute !== config.vectorKey) {
 		throw new ValkeyUserError(
-			`${idx} names its VECTOR field "${config.vectorKey}" "${vector.attribute}" in queries, but the node queries it as "${config.vectorKey}". Recreate the index without an alias for the vector field.`,
+			`${idx} names its VECTOR field "${vectorIdentifier}" "${vector.attribute}" in queries, but the node queries it as "${config.vectorKey}". Recreate the index without an alias for the vector field.`,
 			'index-incompatible',
 		);
 	}
 
-	// The library writes each metadata value to the hash field
-	// `<metadataKey>_<name>` and queries the index attribute of the same name,
-	// so every metadata field must use that one name, with no alias.
-	const metadataPrefix = `${config.metadataKey}_`;
-	const earlierLayoutPrefix = `${config.metadataKey}.`;
-	for (const field of info.fields) {
-		if (field.type !== 'TAG' && field.type !== 'NUMERIC') continue;
-		if (field.identifier.startsWith(earlierLayoutPrefix)) {
-			const name = field.identifier.slice(earlierLayoutPrefix.length);
-			throw new ValkeyUserError(
-				`${idx} reads metadata field "${name}" from the hash field "${field.identifier}", which an earlier version of this node wrote. This version writes "${metadataPrefix}${name}", so documents inserted now would not match filters. ${RECREATE_HINT}`,
-				'index-incompatible',
-			);
+	if (isJson) {
+		// A JSON document keeps its metadata under `$.<metadataKey>`. Each
+		// indexed field is `$.<metadataKey>.<name>` with the dotless alias
+		// `<metadataKey>_<name>`, the name filters query.
+		const metadataPath = `${jsonPath(config.metadataKey)}.`;
+		const metadataPrefix = `${config.metadataKey}_`;
+		for (const field of info.fields) {
+			if (field.type !== 'TAG' && field.type !== 'NUMERIC') continue;
+			if (field.identifier.startsWith(metadataPath)) {
+				const name = field.identifier.slice(metadataPath.length);
+				if (name.includes('.')) {
+					throw new ValkeyUserError(
+						`${idx} indexes the nested JSON path "${field.identifier}". This node supports only metadata fields one level below "${jsonPath(config.metadataKey)}". ${RECREATE_HINT}`,
+						'index-incompatible',
+					);
+				}
+				const expected = jsonMetadataAttribute(config.metadataKey, name);
+				if (field.attribute !== expected) {
+					throw new ValkeyUserError(
+						`${idx} names metadata field "${field.identifier}" "${field.attribute}" in queries, but the node queries it as "${expected}". ${RECREATE_HINT}`,
+						'index-incompatible',
+					);
+				}
+			} else if (field.attribute.startsWith(metadataPrefix)) {
+				throw new ValkeyUserError(
+					`${idx} reads metadata field "${field.attribute}" from "${field.identifier}", but the node writes it under "${jsonPath(config.metadataKey)}". ${RECREATE_HINT}`,
+					'index-incompatible',
+				);
+			}
 		}
-		if (field.identifier.startsWith(metadataPrefix) && field.attribute !== field.identifier) {
-			throw new ValkeyUserError(
-				`${idx} names metadata field "${field.identifier}" "${field.attribute}" in queries, but the node queries it as "${field.identifier}". ${RECREATE_HINT}`,
-				'index-incompatible',
-			);
-		}
-		if (field.attribute.startsWith(metadataPrefix) && field.identifier !== field.attribute) {
-			throw new ValkeyUserError(
-				`${idx} reads metadata field "${field.attribute}" from the hash field "${field.identifier}", but the node writes it to "${field.attribute}". ${RECREATE_HINT}`,
-				'index-incompatible',
-			);
+	} else {
+		// The library writes each metadata value to the hash field
+		// `<metadataKey>_<name>` and queries the index attribute of the same name,
+		// so every metadata field must use that one name, with no alias.
+		const metadataPrefix = `${config.metadataKey}_`;
+		const earlierLayoutPrefix = `${config.metadataKey}.`;
+		for (const field of info.fields) {
+			if (field.type !== 'TAG' && field.type !== 'NUMERIC') continue;
+			if (field.identifier.startsWith(earlierLayoutPrefix)) {
+				const name = field.identifier.slice(earlierLayoutPrefix.length);
+				throw new ValkeyUserError(
+					`${idx} reads metadata field "${name}" from the hash field "${field.identifier}", which an earlier version of this node wrote. This version writes "${metadataPrefix}${name}", so documents inserted now would not match filters. ${RECREATE_HINT}`,
+					'index-incompatible',
+				);
+			}
+			if (field.identifier.startsWith(metadataPrefix) && field.attribute !== field.identifier) {
+				throw new ValkeyUserError(
+					`${idx} names metadata field "${field.identifier}" "${field.attribute}" in queries, but the node queries it as "${field.identifier}". ${RECREATE_HINT}`,
+					'index-incompatible',
+				);
+			}
+			if (field.attribute.startsWith(metadataPrefix) && field.identifier !== field.attribute) {
+				throw new ValkeyUserError(
+					`${idx} reads metadata field "${field.attribute}" from the hash field "${field.identifier}", but the node writes it to "${field.attribute}". ${RECREATE_HINT}`,
+					'index-incompatible',
+				);
+			}
 		}
 	}
 
@@ -385,4 +462,56 @@ export function assertDimension(indexName: string, indexDim: number, embeddingDi
 			'dimension-mismatch',
 		);
 	}
+}
+
+export interface JsonSchemaConfig {
+	keyPrefix: string;
+	vectorKey: string;
+	metadataKey: string;
+	metric: DistanceMetric;
+	dimension: number;
+	algorithm: 'HNSW' | 'FLAT';
+	fields: MetadataField[];
+}
+
+/**
+ * The FT.CREATE arguments for a JSON index, as tested on valkey-search 1.0.3
+ * and 1.2.1 (standalone and cluster). Every field is a JSON path with an `AS`
+ * attribute without a dot: the vector at `$.<vectorKey>`, each metadata field
+ * at `$.<metadataKey>.<name>` as `<metadataKey>_<name>`. The content field is
+ * not indexed (no TEXT field).
+ */
+export function buildJsonIndexDefinition(config: JsonSchemaConfig): {
+	schema: Field[];
+	options: FtCreateOptions;
+} {
+	const schema: Field[] = [
+		{
+			type: 'VECTOR',
+			name: jsonPath(config.vectorKey),
+			alias: config.vectorKey,
+			attributes: {
+				algorithm: config.algorithm,
+				type: 'FLOAT32',
+				dimensions: config.dimension,
+				distanceMetric: config.metric,
+			},
+		},
+	];
+	for (const field of config.fields) {
+		const name = jsonPath(config.metadataKey, field.name);
+		const alias = jsonMetadataAttribute(config.metadataKey, field.name);
+		if (field.type === 'NUMERIC') {
+			schema.push({ type: 'NUMERIC', name, alias });
+			continue;
+		}
+		schema.push({
+			type: 'TAG',
+			name,
+			alias,
+			...(field.separator !== undefined ? { separator: field.separator } : {}),
+			...(field.caseSensitive ? { caseSensitive: true } : {}),
+		});
+	}
+	return { schema, options: { dataType: 'JSON', prefixes: [config.keyPrefix] } };
 }

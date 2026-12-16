@@ -150,6 +150,28 @@ describe('withOwnMetadata', () => {
 });
 
 describe('insertBatch', () => {
+	it('fails with "not implemented yet" for Storage Type JSON before it embeds, connects or deletes', async () => {
+		const { deps, events } = fakeDeps({ info: normalizeIndexInfo(HASH_INDEX) });
+		const embed = { embedDocuments: jest.fn(), embedQuery: jest.fn() };
+		const openClient = jest.spyOn(deps, 'openClient');
+
+		await expect(
+			insertBatch(
+				{ ...baseConfig, storageType: 'JSON', clearIndex: true },
+				embed,
+				docs(1),
+				newInsertState(),
+				deps,
+			),
+		).rejects.toThrow('Storage Type JSON is not implemented yet');
+
+		expect(embed.embedDocuments).not.toHaveBeenCalled();
+		expect(openClient).not.toHaveBeenCalled();
+		expect(deps.clear).not.toHaveBeenCalled();
+		expect(deps.addVectors).not.toHaveBeenCalled();
+		expect(events).toEqual([]);
+	});
+
 	it.each([
 		['empty', [], 'length 0'],
 		['shorter', [0.1, 0.2], 'length 2'],

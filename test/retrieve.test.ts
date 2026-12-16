@@ -39,6 +39,16 @@ describe('buildRetrieveStore', () => {
 		).rejects.toThrow('JSON storage');
 	});
 
+	it('fails with "not implemented yet" for Storage Type JSON and closes the client', async () => {
+		const c = client();
+		const readInfo = jest.fn(async () => null);
+		await expect(
+			buildRetrieveStore(c as never, { ...config, storageType: 'JSON' }, embeddings, [], readInfo),
+		).rejects.toThrow('Storage Type JSON is not implemented yet');
+		expect(readInfo).not.toHaveBeenCalled();
+		expect(c.close).toHaveBeenCalled();
+	});
+
 	it('fails for an invalid filter', async () => {
 		await expect(
 			buildRetrieveStore(

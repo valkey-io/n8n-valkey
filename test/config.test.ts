@@ -40,6 +40,36 @@ describe('readStoreConfig', () => {
 		).toMatchObject({ keyPrefix: 'kb:', contentKey: 'text', vectorKey: 'embedding', metric: 'L2' });
 	});
 
+	it('reads Storage Type, with HASH as the default', () => {
+		expect(readStoreConfig(params({ valkeyIndex: 'kb' })).storageType).toBeUndefined();
+		expect(
+			readStoreConfig(params({ valkeyIndex: 'kb', indexOptions: { storageType: 'HASH' } })),
+		).not.toHaveProperty('storageType');
+		expect(
+			readStoreConfig(params({ valkeyIndex: 'kb', indexOptions: { storageType: 'JSON' } })),
+		).toMatchObject({ storageType: 'JSON' });
+		expect(
+			readStoreConfig(params({ valkeyIndex: 'kb', indexOptions: { storageType: 'json' } })),
+		).toMatchObject({ storageType: 'JSON' });
+	});
+
+	it('rejects an unknown Storage Type', () => {
+		const read = () =>
+			readStoreConfig(params({ valkeyIndex: 'kb', indexOptions: { storageType: 'STREAM' } }));
+		expect(read).toThrow('Storage Type "STREAM" is not supported. Use HASH, JSON.');
+		expect(read).toThrow(expect.objectContaining({ code: 'invalid-parameter' }));
+	});
+
+	it('reads Storage Type in the insert and update configs', () => {
+		const indexOptions = { storageType: 'JSON' };
+		expect(readInsertConfig(params({ valkeyIndex: 'kb', indexOptions }))).toMatchObject({
+			storageType: 'JSON',
+		});
+		expect(
+			readUpdateConfig(params({ valkeyIndex: 'kb', indexOptions, jsonData: '{"a":1}' })),
+		).toMatchObject({ storageType: 'JSON' });
+	});
+
 	it('requires an index name', () => {
 		expect(() => readStoreConfig(params({ valkeyIndex: ' ' }))).toThrow('Valkey Index is required');
 	});

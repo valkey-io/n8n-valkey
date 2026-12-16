@@ -72,6 +72,18 @@ const indexOptionsField: INodeProperties = {
 			description: 'Hash field that stores the document metadata as JSON',
 		},
 		{
+			displayName: 'Storage Type',
+			name: 'storageType',
+			type: 'options',
+			default: 'HASH',
+			description:
+				'How each document is stored. JSON needs the JSON module on the server, and is not implemented yet.',
+			options: [
+				{ name: 'Hash', value: 'HASH' },
+				{ name: 'JSON', value: 'JSON' },
+			],
+		},
+		{
 			displayName: 'Vector Key',
 			name: 'vectorKey',
 			type: 'string',

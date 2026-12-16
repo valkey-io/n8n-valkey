@@ -1,5 +1,6 @@
 import {
 	assertCompatible,
+	buildJsonIndexDefinition,
 	metadataFields,
 	normalizeIndexInfo,
 	readIndexInfo,
@@ -7,7 +8,15 @@ import {
 import type { CompatibilityConfig } from '../nodes/ValkeyVectorStore/shared/indexSchema';
 import { SEARCH_MODULE_MISSING } from '../nodes/ValkeyVectorStore/shared/errors';
 import type { ValkeyUserError } from '../nodes/ValkeyVectorStore/shared/errors';
-import { HASH_INDEX, JSON_INDEX, RECORDED_HASH_INDEX } from './fixtures/ftInfo';
+import {
+	HASH_INDEX,
+	JSON_INDEX,
+	RECORDED_HASH_INDEX,
+	RECORDED_JSON_INDEX_1_0,
+	RECORDED_JSON_INDEX_1_0_CLUSTER_NODE,
+	RECORDED_JSON_INDEX_1_2,
+	RECORDED_JSON_INDEX_1_2_CLUSTER_NODE,
+} from './fixtures/ftInfo';
 
 const config: CompatibilityConfig = {
 	indexName: 'kb',
@@ -421,5 +430,293 @@ describe('assertCompatible', () => {
 		expect(log).not.toHaveBeenCalled();
 		warn.mockRestore();
 		log.mockRestore();
+	});
+});
+
+describe('JSON indexes (recorded on valkey-search 1.0.3 and 1.2.1)', () => {
+	const jsonConfig: CompatibilityConfig = {
+		...config,
+		indexName: 'idx',
+		keyPrefix: 'doc:',
+		storageType: 'JSON',
+	};
+	const recorded = {
+		'1.0.3 standalone': RECORDED_JSON_INDEX_1_0,
+		'1.0.3 cluster node': RECORDED_JSON_INDEX_1_0_CLUSTER_NODE,
+		'1.2.1 standalone': RECORDED_JSON_INDEX_1_2,
+		'1.2.1 cluster node': RECORDED_JSON_INDEX_1_2_CLUSTER_NODE,
+	};
+
+	describe.each(Object.entries(recorded))('%s', (_name, raw) => {
+		it('normalizes the JSON paths and the AS attributes', () => {
+			const info = normalizeIndexInfo(raw as never);
+			expect(info.dataType).toBe('JSON');
+			expect(info.prefixes).toEqual(['doc:']);
+			expect(info.vectors).toEqual([
+				{
+					name: '$.content_vector',
+					attribute: 'content_vector',
+					dim: 4,
+					metric: 'COSINE',
+					algorithm: 'HNSW',
+				},
+			]);
+			expect(info.fields.map((f) => [f.identifier, f.attribute, f.type]).sort()).toEqual([
+				['$.content_vector', 'content_vector', 'VECTOR'],
+				['$.metadata.tenant', 'metadata_tenant', 'TAG'],
+				['$.metadata.year', 'metadata_year', 'NUMERIC'],
+			]);
+		});
+
+		it('lists the metadata fields by JSON path', () => {
+			const fields = metadataFields(normalizeIndexInfo(raw as never), 'metadata');
+			expect(fields).toEqual(
+				expect.arrayContaining([
+					{ name: 'tenant', type: 'TAG' },
+					{ name: 'year', type: 'NUMERIC' },
+				]),
+			);
+			expect(fields).toHaveLength(2);
+		});
+
+		it('is compatible with Storage Type JSON', () => {
+			const info = normalizeIndexInfo(raw as never);
+			expect(assertCompatible(info, jsonConfig, 'retrieve').dim).toBe(4);
+			expect(() =>
+				assertCompatible(
+					info,
+					{
+						...jsonConfig,
+						dimension: 4,
+						declaredFields: [
+							{ name: 'tenant', type: 'TAG' },
+							{ name: 'year', type: 'NUMERIC' },
+						],
+					},
+					'insert',
+				),
+			).not.toThrow();
+		});
+
+		it('is rejected with Storage Type HASH, set or unset', () => {
+			const info = normalizeIndexInfo(raw as never);
+			for (const storageType of [undefined, 'HASH' as const]) {
+				expect(() => assertCompatible(info, { ...jsonConfig, storageType }, 'retrieve')).toThrow(
+					'uses JSON storage. This node supports only HASH indexes with Storage Type HASH. Set Storage Type to JSON',
+				);
+			}
+		});
+	});
+
+	it('rejects a HASH index with Storage Type JSON', () => {
+		const call = () =>
+			assertCompatible(
+				normalizeIndexInfo(HASH_INDEX),
+				{ ...config, storageType: 'JSON' },
+				'retrieve',
+			);
+		expect(call).toThrow('uses HASH storage, but Storage Type is JSON');
+		expect(call).toThrow(expect.objectContaining({ code: 'index-incompatible' }));
+	});
+
+	it('accepts a HASH index with Storage Type HASH', () => {
+		expect(() =>
+			assertCompatible(
+				normalizeIndexInfo(HASH_INDEX),
+				{ ...config, storageType: 'HASH' },
+				'retrieve',
+			),
+		).not.toThrow();
+	});
+
+	it('rejects an index of another data type', () => {
+		expect(() =>
+			assertCompatible(
+				{ ...normalizeIndexInfo(RECORDED_JSON_INDEX_1_0), dataType: 'STREAM' },
+				jsonConfig,
+				'retrieve',
+			),
+		).toThrow('uses STREAM storage. This node supports only HASH and JSON indexes');
+	});
+
+	it('rejects a different Vector Key, naming the JSON path', () => {
+		expect(() =>
+			assertCompatible(
+				normalizeIndexInfo(RECORDED_JSON_INDEX_1_0),
+				{ ...jsonConfig, vectorKey: 'embedding' },
+				'retrieve',
+			),
+		).toThrow('has no VECTOR field named "$.embedding"');
+	});
+
+	it('rejects a different Metadata Key by finding no metadata fields', () => {
+		const info = normalizeIndexInfo(RECORDED_JSON_INDEX_1_0);
+		expect(metadataFields(info, 'meta')).toEqual([]);
+		expect(() =>
+			assertCompatible(
+				info,
+				{
+					...jsonConfig,
+					metadataKey: 'meta',
+					dimension: 4,
+					declaredFields: [{ name: 'tenant', type: 'TAG' }],
+				},
+				'insert',
+			),
+		).toThrow('has no indexed metadata field "tenant"');
+	});
+
+	it('rejects a metadata field with a dotted alias', () => {
+		const info = normalizeIndexInfo(RECORDED_JSON_INDEX_1_2);
+		const dotted = {
+			...info,
+			fields: info.fields.map((f) =>
+				f.identifier === '$.metadata.tenant' ? { ...f, attribute: 'metadata.tenant' } : f,
+			),
+		};
+		expect(() => assertCompatible(dotted, jsonConfig, 'retrieve')).toThrow(
+			'names metadata field "$.metadata.tenant" "metadata.tenant" in queries, but the node queries it as "metadata_tenant"',
+		);
+	});
+
+	it('rejects a metadata field indexed from a nested JSON path', () => {
+		const info = normalizeIndexInfo(RECORDED_JSON_INDEX_1_2);
+		const nested = {
+			...info,
+			fields: [
+				...info.fields,
+				{ identifier: '$.metadata.a.b', attribute: 'metadata_a_b', type: 'TAG' },
+			],
+		};
+		expect(() => assertCompatible(nested, jsonConfig, 'retrieve')).toThrow(
+			'indexes the nested JSON path "$.metadata.a.b"',
+		);
+		expect(metadataFields(nested, 'metadata').map((f) => f.name)).not.toContain('a.b');
+	});
+
+	it('rejects a metadata attribute that reads from another path', () => {
+		const info = normalizeIndexInfo(RECORDED_JSON_INDEX_1_2);
+		const other = {
+			...info,
+			fields: [...info.fields, { identifier: '$.tags', attribute: 'metadata_tags', type: 'TAG' }],
+		};
+		expect(() => assertCompatible(other, jsonConfig, 'retrieve')).toThrow(
+			'reads metadata field "metadata_tags" from "$.tags"',
+		);
+	});
+
+	it('rejects a vector field with an alias other than the Vector Key', () => {
+		const info = normalizeIndexInfo(RECORDED_JSON_INDEX_1_2);
+		const aliased = {
+			...info,
+			vectors: info.vectors.map((v) => ({ ...v, attribute: 'vec' })),
+		};
+		expect(() => assertCompatible(aliased, jsonConfig, 'retrieve')).toThrow(
+			'names its VECTOR field "$.content_vector" "vec" in queries',
+		);
+	});
+
+	it('checks the prefix, the metric and the dimension like HASH', () => {
+		const info = normalizeIndexInfo(RECORDED_JSON_INDEX_1_0);
+		expect(() => assertCompatible(info, { ...jsonConfig, keyPrefix: 'x:' }, 'retrieve')).toThrow(
+			'covers key prefix "doc:"',
+		);
+		expect(() => assertCompatible(info, { ...jsonConfig, metric: 'L2' }, 'retrieve')).toThrow(
+			'uses distance metric COSINE',
+		);
+		expect(() => assertCompatible(info, { ...jsonConfig, dimension: 8 }, 'retrieve')).toThrow(
+			'vector dimension 4',
+		);
+	});
+});
+
+describe('buildJsonIndexDefinition', () => {
+	const base = {
+		keyPrefix: 'doc:',
+		vectorKey: 'content_vector',
+		metadataKey: 'metadata',
+		metric: 'COSINE' as const,
+		dimension: 4,
+		algorithm: 'HNSW' as const,
+	};
+
+	it('uses JSON paths with dotless AS attributes, as tested in Task 1a', () => {
+		const { schema, options } = buildJsonIndexDefinition({
+			...base,
+			fields: [
+				{ name: 'tenant', type: 'TAG' },
+				{ name: 'year', type: 'NUMERIC' },
+			],
+		});
+		expect(options).toEqual({ dataType: 'JSON', prefixes: ['doc:'] });
+		expect(schema).toEqual([
+			{
+				type: 'VECTOR',
+				name: '$.content_vector',
+				alias: 'content_vector',
+				attributes: { algorithm: 'HNSW', type: 'FLOAT32', dimensions: 4, distanceMetric: 'COSINE' },
+			},
+			{ type: 'TAG', name: '$.metadata.tenant', alias: 'metadata_tenant' },
+			{ type: 'NUMERIC', name: '$.metadata.year', alias: 'metadata_year' },
+		]);
+		for (const field of schema) expect(String(field.alias)).not.toContain('.');
+	});
+
+	it('keeps the separator and CASESENSITIVE of a TAG field, and creates no TEXT field', () => {
+		const { schema } = buildJsonIndexDefinition({
+			...base,
+			algorithm: 'FLAT',
+			fields: [{ name: 'tags', type: 'TAG', separator: '|', caseSensitive: true }],
+		});
+		expect(schema[1]).toEqual({
+			type: 'TAG',
+			name: '$.metadata.tags',
+			alias: 'metadata_tags',
+			separator: '|',
+			caseSensitive: true,
+		});
+		expect(schema.some((f) => f.type === 'TEXT')).toBe(false);
+	});
+
+	it('builds a schema that assertCompatible accepts once the server reports it', () => {
+		const { schema } = buildJsonIndexDefinition({
+			...base,
+			fields: [{ name: 'tenant', type: 'TAG' }],
+		});
+		const info = {
+			name: 'idx',
+			dataType: 'JSON',
+			prefixes: ['doc:'],
+			vectors: [
+				{
+					name: '$.content_vector',
+					attribute: 'content_vector',
+					dim: 4,
+					metric: 'COSINE',
+					algorithm: 'HNSW',
+				},
+			],
+			fields: schema.map((f) => ({
+				identifier: String(f.name),
+				attribute: String(f.alias),
+				type: f.type,
+			})),
+		};
+		expect(() =>
+			assertCompatible(
+				info,
+				{
+					indexName: 'idx',
+					keyPrefix: 'doc:',
+					vectorKey: 'content_vector',
+					metadataKey: 'metadata',
+					metric: 'COSINE',
+					storageType: 'JSON',
+					dimension: 4,
+					declaredFields: [{ name: 'tenant', type: 'TAG' }],
+				},
+				'insert',
+			),
+		).not.toThrow();
 	});
 });
