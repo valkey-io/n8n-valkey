@@ -539,7 +539,7 @@ describe('JSON indexes (recorded on valkey-search 1.0.3 and 1.2.1)', () => {
 		).toThrow('uses STREAM storage. This node supports only HASH and JSON indexes');
 	});
 
-	it('rejects a different Vector Key, naming the JSON path', () => {
+	it('rejects a different Embedding Key, naming the JSON path', () => {
 		expect(() =>
 			assertCompatible(
 				normalizeIndexInfo(RECORDED_JSON_INDEX_1_0),
@@ -605,7 +605,7 @@ describe('JSON indexes (recorded on valkey-search 1.0.3 and 1.2.1)', () => {
 		);
 	});
 
-	it('rejects a vector field with an alias other than the Vector Key', () => {
+	it('rejects a vector field with an alias other than the Embedding Key', () => {
 		const info = normalizeIndexInfo(RECORDED_JSON_INDEX_1_2);
 		const aliased = {
 			...info,

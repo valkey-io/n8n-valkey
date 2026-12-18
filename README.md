@@ -91,7 +91,7 @@ These **Index Options** must be the same in every node that uses an index:
 | Key Prefix | `doc:<index name>:` | Keys the documents are stored under. The index covers this prefix. When the index name contains `:`, a Key Prefix is required, because the default prefix could otherwise overlap the prefix of another index. |
 | Content Key | `content` | Hash field (JSON field with Storage Type JSON) holding the document text |
 | Metadata Key | `metadata` | Hash field holding the metadata as JSON (with Storage Type JSON, the JSON field holding the metadata object) |
-| Vector Key | `content_vector` | Hash field (JSON field with Storage Type JSON) holding the embedding |
+| Embedding Key | `content_vector` | Hash field (JSON field with Storage Type JSON) holding the embedding |
 | Storage Type | HASH | HASH or JSON. How each document is stored. JSON needs the valkey-json module on the server. See [Storage Type](#storage-type). |
 | Distance Metric | Cosine | Cosine, Euclidean (L2) or Inner Product (IP) |
 | ID Metadata Field | empty (random IDs) | Metadata field whose value is each document's ID. See [Document IDs and Update](#document-ids-and-update). |
@@ -113,7 +113,7 @@ The index schema is fixed when the index is created. To change it (another embed
 **Storage Type** is an Index Option and has two values:
 
 - **HASH** (default). Each document is a Valkey hash. The embedding is stored as binary and the metadata as a JSON string in one hash field. Indexes made by earlier versions of this node are HASH indexes.
-- **JSON**. Each document is a JSON document, written with `JSON.SET`, and the index is created `ON JSON`. The document holds the content as a string, the metadata as an object and the embedding as an array of numbers, under the Content Key, Metadata Key and Vector Key. The server needs the valkey-json module (the `valkey/valkey-bundle` images include it). Metadata fields that you index as TAG or NUMERIC use the attribute name `metadata_<name>` in the index (with the default Metadata Key), without a dot.
+- **JSON**. Each document is a JSON document, written with `JSON.SET`, and the index is created `ON JSON`. The document holds the content as a string, the metadata as an object and the embedding as an array of numbers, under the Content Key, Metadata Key and Embedding Key. The server needs the valkey-json module (the `valkey/valkey-bundle` images include it). Metadata fields that you index as TAG or NUMERIC use the attribute name `metadata_<name>` in the index (with the default Metadata Key), without a dot.
 
 Use the same Storage Type in every node that uses an index. If the Storage Type does not match the data type of an existing index, the node stops with an error, in both directions. To change the storage of an index, use **Delete Index and Documents**, or a new index name and key prefix.
 

@@ -132,7 +132,7 @@ describe('readStoreConfig', () => {
 		['Key Prefix', { indexOptions: { keyPrefix: { tenant: 'a' } } }, 'a value of type object'],
 		['Content Key', { indexOptions: { contentKey: ['a'] } }, 'a list'],
 		['Metadata Key', { indexOptions: { metadataKey: true } }, 'a value of type boolean'],
-		['Vector Key', { indexOptions: { vectorKey: {} } }, 'a value of type object'],
+		['Embedding Key', { indexOptions: { vectorKey: {} } }, 'a value of type object'],
 		['ID Metadata Field', { indexOptions: { idMetadataField: {} } }, 'a value of type object'],
 		['Distance Metric', { indexOptions: { distanceMetric: {} } }, 'a value of type object'],
 	])('rejects a %s that is not text instead of using "[object Object]"', (label, values, kind) => {

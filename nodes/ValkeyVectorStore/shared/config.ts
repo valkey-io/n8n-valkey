@@ -222,7 +222,7 @@ export function readStoreConfig(get: ParamReader): StoreConfig {
 		keyPrefix: keyPrefix || `doc:${indexName}:`,
 		contentKey: nonEmpty('Content Key', options.contentKey, 'content'),
 		metadataKey,
-		vectorKey: nonEmpty('Vector Key', options.vectorKey, 'content_vector'),
+		vectorKey: nonEmpty('Embedding Key', options.vectorKey, 'content_vector'),
 		metric,
 		...(idField ? { idField } : {}),
 		...(storageType === 'JSON' ? { storageType } : {}),

@@ -40,7 +40,7 @@ describe('buildJsonDocument', () => {
 		});
 	});
 
-	it('uses the configured Content Key, Metadata Key and Vector Key', () => {
+	it('uses the configured Content Key, Metadata Key and Embedding Key', () => {
 		const json = buildJsonDocument(
 			{ contentKey: 'text', metadataKey: 'meta', vectorKey: 'emb' },
 			[1],

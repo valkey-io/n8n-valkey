@@ -333,7 +333,7 @@ export function assertCompatible(
 	if (!vector) {
 		const found = info.vectors.map((v) => `"${v.name}"`).join(', ') || 'none';
 		throw new ValkeyUserError(
-			`${idx} has no VECTOR field named "${vectorIdentifier}" (vector fields found: ${found}). Set Vector Key to match the index.`,
+			`${idx} has no VECTOR field named "${vectorIdentifier}" (vector fields found: ${found}). Set Embedding Key to match the index.`,
 			'index-incompatible',
 		);
 	}

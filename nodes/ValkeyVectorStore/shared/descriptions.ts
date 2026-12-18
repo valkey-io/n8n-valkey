@@ -48,6 +48,13 @@ const indexOptionsField: INodeProperties = {
 			],
 		},
 		{
+			displayName: 'Embedding Key',
+			name: 'vectorKey',
+			type: 'string',
+			default: 'content_vector',
+			description: 'Hash field that stores the embedding',
+		},
+		{
 			displayName: 'ID Metadata Field',
 			name: 'idMetadataField',
 			type: 'string',
@@ -81,13 +88,6 @@ const indexOptionsField: INodeProperties = {
 				{ name: 'Hash', value: 'HASH' },
 				{ name: 'JSON', value: 'JSON' },
 			],
-		},
-		{
-			displayName: 'Vector Key',
-			name: 'vectorKey',
-			type: 'string',
-			default: 'content_vector',
-			description: 'Hash field that stores the embedding',
 		},
 	],
 };
