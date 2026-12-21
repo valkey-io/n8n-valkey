@@ -50,7 +50,7 @@ The package depends on `@valkey/valkey-glide`, which ships a native binary. Preb
 
 ## Requirements and limitations
 
-- Valkey with the ValkeySearch module. CI tests two `valkey/valkey-bundle` images: `8.1.11` (ValkeySearch 1.0.x) and `9.1.4` (ValkeySearch 1.2.x). Valkey 8.2 with ValkeySearch (for example Amazon ElastiCache for Valkey 8.2) is supported. CI does not test 8.2, so CI tests do not cover this support statement.
+- Valkey with the ValkeySearch module. CI tests two `valkey/valkey-bundle` images: `8.1.11` (ValkeySearch 1.0.x) and `9.1.4` (ValkeySearch 1.2.x). Amazon ElastiCache for Valkey 8.2 and 9.2 (node-based, cluster mode disabled and enabled) was tested by hand in December 2026. See [Setup: AWS ElastiCache for Valkey](#setup-aws-elasticache-for-valkey). CI does not test ElastiCache.
 - **Standalone and cluster mode.** Enable **Cluster Mode** in the credential to connect to a cluster-mode server.
 - **Storage Type: HASH (default) or JSON.** With HASH, each document is a Valkey hash. With JSON, each document is a JSON document and the index is created `ON JSON`. JSON needs the valkey-json module on the server. The `valkey/valkey-bundle` images include it. See [Storage Type](#storage-type).
 - **JSON metadata filters on valkey-search 1.0.x in cluster mode.** TAG and NUMERIC metadata filters on a JSON index fail on valkey-search 1.0.x (for example `valkey-bundle` 8.1.x) in cluster mode. See [Storage Type](#storage-type). Use HASH on such servers.
@@ -119,7 +119,7 @@ Use the same Storage Type in every node that uses an index. If the Storage Type 
 
 Limits of JSON storage:
 
-- **Metadata filters in cluster mode on valkey-search 1.0.x.** On valkey-search 1.0.x in cluster mode, a TAG or NUMERIC metadata filter on a JSON index fails with `Index field '$.metadata.<name>' not exists`. Tested: `valkey-bundle` 8.1.11 (valkey-search 1.0.3) in cluster mode fails. It works in standalone mode on 8.1.11, and in standalone and cluster mode on `valkey-bundle` 9.1.4 (valkey-search 1.2.x). Amazon ElastiCache for Valkey 8.2 uses valkey-search 1.0.x, so it can be affected when cluster mode is enabled. The project did not test ElastiCache. On such a server, use Storage Type HASH.
+- **Metadata filters in cluster mode on valkey-search 1.0.x.** On valkey-search 1.0.x in cluster mode, a TAG or NUMERIC metadata filter on a JSON index fails with `Index field '$.metadata.<name>' not exists`. Tested: `valkey-bundle` 8.1.11 (valkey-search 1.0.3) in cluster mode fails. It works in standalone mode on 8.1.11, and in standalone and cluster mode on `valkey-bundle` 9.1.4 (valkey-search 1.2.x). The integration tests, with both storage types, passed on node-based Amazon ElastiCache for Valkey 8.2.0 and 9.2.0 with cluster mode enabled, so the filters were not affected there. On a server that is affected, use Storage Type HASH.
 - **TAG fields cannot hold arrays.** With JSON, valkey-search does not find a document whose TAG field has an array value. The node therefore stops an insert whose TAG field has an array value (error code `invalid-metadata`). Use a comma-separated string, for example `a,b`, which is indexed as the tags `a` and `b`. Or use Storage Type HASH.
 
 ### Result order
@@ -205,14 +205,14 @@ In n8n, create a Valkey API credential with host `localhost`, port `6379`, and S
 
 ## Setup: managed/hosted Valkey
 
-1. Provision a managed Valkey server with the ValkeySearch module available. Valkey 8.2 with ValkeySearch (for example Amazon ElastiCache for Valkey 8.2) is supported. CI does not test 8.2, so CI tests do not cover this support statement. CI tests `valkey-bundle` 8.1.11 and 9.1.4 (see [Requirements and limitations](#requirements-and-limitations)). Both standalone and cluster-mode servers are supported; enable **Cluster Mode** in the credential for a cluster-mode server.
+1. Provision a managed Valkey server with the ValkeySearch module available. Amazon ElastiCache for Valkey 8.2 and 9.2 is supported (see the ElastiCache section below). CI tests `valkey-bundle` 8.1.11 and 9.1.4 (see [Requirements and limitations](#requirements-and-limitations)). Both standalone and cluster-mode servers are supported; enable **Cluster Mode** in the credential for a cluster-mode server.
 2. Enable **in-transit encryption** and set up authentication (an ACL/RBAC user or AUTH token).
 3. Run n8n in a network that can reach the server, and allow inbound TCP 6379 from n8n in the server's security group or firewall. Managed caches are typically not reachable from the internet.
 4. Create a Valkey API credential: host = the server's endpoint (for a cluster, any node or the configuration endpoint), port `6379`, SSL/TLS **on**, and the username and password from step 2.
 
 ## Setup: AWS ElastiCache for Valkey
 
-This section is optional. It is for users who run Valkey on [Amazon ElastiCache](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/search.html). The steps follow the AWS documentation. The project has not yet tested them on ElastiCache. For the Valkey versions that this node supports, see [Requirements and limitations](#requirements-and-limitations).
+This section is optional. It is for users who run Valkey on [Amazon ElastiCache](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/search.html). The steps follow the AWS documentation. In December 2026 the project tested the node by hand on four node-based caches in one VPC: Valkey 8.2.0 and 9.2.0, each with cluster mode disabled and enabled (one `cache.m7g.large` node each, in-transit encryption on, AUTH token). n8n ran on an EC2 instance in the same VPC. The AUTH token path was tested; the RBAC user path was not. On all four caches, the Valkey API credential test, the integration tests (80 of 80) and the n8n workflow tests (24 of 24, which insert, run Get Many and use metadata filters) passed. ElastiCache allows 10 indexes on a node-based 8.2 cache (see below), so when you test, drop indexes you no longer need. For the Valkey versions that this node supports, see [Requirements and limitations](#requirements-and-limitations).
 
 **What AWS documents for search** ([Search features and limits](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/search-features-limits.html)):
 
