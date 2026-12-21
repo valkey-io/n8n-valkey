@@ -106,3 +106,7 @@ jobs:
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: high
+          # zod 3.x (high severity: memory use when it validates oversized
+          # collections). zod 3.x has no fix, and n8n and LangChain need zod 3.
+          # Remove this line when they move to zod 4.6.6 or later.
+          allow-ghsas: GHSA-mrhx-c7xc-m3w5
