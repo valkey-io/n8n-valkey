@@ -61,6 +61,7 @@ export async function cleanupRun(): Promise<void> {
 			await clearIndex(client, indexName, [RUN_PREFIX]);
 		}
 		await clearIndex(client, `n8n-test-${RUN_ID}-__cleanup__`, [RUN_PREFIX]);
+		createdIndexes.clear();
 	} finally {
 		client.close();
 	}

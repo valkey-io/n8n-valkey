@@ -195,6 +195,7 @@ export class N8nTestInstance {
 					password: valkey.password ?? '',
 					tls: valkey.tls,
 					database: valkey.database,
+					cluster: valkey.cluster,
 				},
 			},
 			{ ...OLLAMA_CREDENTIAL.ollamaApi, type: 'ollamaApi', data: { baseUrl: ollamaBaseUrl } },

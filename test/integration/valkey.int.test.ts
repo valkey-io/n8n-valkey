@@ -263,6 +263,11 @@ describeIntegration.each(STORAGE_TYPES)('Valkey integration (Storage Type %s)', 
 		if (isJson) jsonFilterLimit = await jsonFilterLimitReached();
 	});
 
+	// ElastiCache for Valkey 8.2 allows 10 indexes, so drop each test's indexes when it ends.
+	afterEach(async () => {
+		await cleanupRun();
+	});
+
 	afterAll(async () => {
 		client?.close();
 		await cleanupRun();
@@ -1098,6 +1103,11 @@ describeIntegration('Valkey integration (JSON storage)', () => {
 	beforeAll(async () => {
 		client = await connect();
 		jsonFilterLimit = await jsonFilterLimitReached();
+	});
+
+	// ElastiCache for Valkey 8.2 allows 10 indexes, so drop each test's indexes when it ends.
+	afterEach(async () => {
+		await cleanupRun();
 	});
 
 	afterAll(async () => {
