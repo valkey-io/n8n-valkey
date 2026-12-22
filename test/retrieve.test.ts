@@ -332,6 +332,43 @@ describe('N8nValkeyVectorStore', () => {
 		});
 	});
 
+	describe('non-finite vectors (Update mode)', () => {
+		it.each([
+			['JSON', 'NaN', NaN],
+			['JSON', 'Infinity', Infinity],
+			['HASH', 'NaN', NaN],
+			['HASH', 'Infinity', Infinity],
+		] as const)('rejects %s storage with %s before any write', async (storageType, _name, bad) => {
+			const c = { close: jest.fn(), exec: jest.fn(async () => []) };
+			const store = await buildRetrieveStore(
+				c as never,
+				{
+					...config,
+					keyPrefix: storageType === 'JSON' ? 'doc:' : 'doc:kb:',
+					storageType,
+					updateMode: true,
+				},
+				embeddings,
+				[],
+				async () =>
+					normalizeIndexInfo(storageType === 'JSON' ? RECORDED_JSON_INDEX_1_2 : HASH_INDEX),
+			);
+			const dim = storageType === 'JSON' ? 4 : 1536;
+			const vector = new Array(dim).fill(0.1);
+			vector[1] = bad;
+			const ftInfo = jest.spyOn(GlideFt, 'info');
+			const custom = jest.spyOn(Batch.prototype, 'customCommand');
+			const write = store.addVectors([vector], [new Document({ pageContent: 'x', metadata: {} })], {
+				ids: ['faq-1'],
+			});
+			await expect(write).rejects.toThrow(expect.objectContaining({ code: 'embeddings-response' }));
+			await expect(write).rejects.toThrow('expected');
+			expect(ftInfo).not.toHaveBeenCalled();
+			expect(custom).not.toHaveBeenCalled();
+			expect(c.exec).not.toHaveBeenCalled();
+		});
+	});
+
 	describe('Update mode checks', () => {
 		/** An update store; `exists` is a spy so tests can show it is never asked. */
 		async function updateStore(idField?: string) {

@@ -464,6 +464,24 @@ export function assertDimension(indexName: string, indexDim: number, embeddingDi
 	}
 }
 
+/**
+ * Throws when a vector has the wrong length or holds NaN or Infinity. JSON
+ * turns those into null, so a stored vector would silently drop out of search.
+ * Without `expectedLength`, the first vector sets the length.
+ */
+export function assertFiniteVectors(vectors: number[][], expectedLength?: number): void {
+	const dimension = expectedLength ?? vectors[0]?.length;
+	const invalidVectorIndex = vectors.findIndex(
+		(v) => v.length !== dimension || !v.every(Number.isFinite),
+	);
+	if (invalidVectorIndex !== -1) {
+		throw new ValkeyUserError(
+			`The embeddings model returned a vector of length ${vectors[invalidVectorIndex].length} for document ${invalidVectorIndex + 1}; expected ${dimension} finite numbers.`,
+			'embeddings-response',
+		);
+	}
+}
+
 export interface JsonSchemaConfig {
 	keyPrefix: string;
 	vectorKey: string;

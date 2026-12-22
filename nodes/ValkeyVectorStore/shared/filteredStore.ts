@@ -6,7 +6,7 @@ import type { ValkeyAddOptions, ValkeyVectorStoreConfig } from '@langchain/valke
 import type { ValkeyClient } from './client';
 import { ValkeyUserError, missingIndexError } from './errors';
 import type { MetadataFilter } from './filters';
-import { assertDimension } from './indexSchema';
+import { assertDimension, assertFiniteVectors } from './indexSchema';
 import type { DistanceMetric, MetadataField, StorageType } from './indexSchema';
 import {
 	readDocumentId,
@@ -119,6 +119,8 @@ export class N8nValkeyVectorStore extends ValkeyVectorStore {
 		for (const vector of vectors) {
 			assertDimension(this.indexName, this.options.indexDimension, vector.length);
 		}
+		// A NaN or Infinity value would be stored as null (JSON) or rejected late (HASH).
+		assertFiniteVectors(vectors, this.options.indexDimension);
 		if (!(await this.checkIndexExists())) throw missingIndexError(this.indexName);
 		if (this.options.storageType === 'JSON') {
 			// The index exists (checked above). Update never creates an index.
