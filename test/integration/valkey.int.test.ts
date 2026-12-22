@@ -1236,7 +1236,7 @@ describeIntegration('Valkey integration (JSON storage)', () => {
 	});
 
 	describe('Storage Type does not match the index', () => {
-		const mismatchJson = 'uses JSON storage. This node supports only HASH indexes';
+		const mismatchJson = 'uses JSON storage, but Storage Type is HASH';
 		const mismatchHash = 'uses HASH storage, but Storage Type is JSON';
 
 		it('a HASH index with Storage Type JSON stops insert and retrieve, and writes nothing', async () => {

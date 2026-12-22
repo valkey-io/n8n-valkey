@@ -303,7 +303,7 @@ export function assertCompatible(
 	if (info.dataType !== storageType) {
 		if (info.dataType === 'JSON') {
 			throw new ValkeyUserError(
-				`${idx} uses JSON storage. This node supports only HASH indexes with Storage Type HASH. Set Storage Type to JSON to use this index, or recreate it. ${RECREATE_HINT}`,
+				`${idx} uses JSON storage, but Storage Type is ${storageType}. Set Storage Type to JSON to use this index, or recreate it. ${RECREATE_HINT}`,
 				'index-incompatible',
 			);
 		}

@@ -236,7 +236,7 @@ describe('assertCompatible', () => {
 
 	it('rejects a JSON index', () => {
 		expect(() => assertCompatible(normalizeIndexInfo(JSON_INDEX), config, 'retrieve')).toThrow(
-			'uses JSON storage. This node supports only HASH indexes',
+			'uses JSON storage, but Storage Type is HASH',
 		);
 	});
 
@@ -502,7 +502,7 @@ describe('JSON indexes (recorded on valkey-search 1.0.3 and 1.2.1)', () => {
 			const info = normalizeIndexInfo(raw as never);
 			for (const storageType of [undefined, 'HASH' as const]) {
 				expect(() => assertCompatible(info, { ...jsonConfig, storageType }, 'retrieve')).toThrow(
-					'uses JSON storage. This node supports only HASH indexes with Storage Type HASH. Set Storage Type to JSON',
+					'uses JSON storage, but Storage Type is HASH. Set Storage Type to JSON',
 				);
 			}
 		});
