@@ -54,6 +54,7 @@ The package depends on `@valkey/valkey-glide`, which ships a native binary. Preb
 - **Standalone and cluster mode.** Enable **Cluster Mode** in the credential to connect to a cluster-mode server.
 - **Storage Type: HASH (default) or JSON.** With HASH, each document is a Valkey hash. With JSON, each document is a JSON document and the index is created `ON JSON`. JSON needs the valkey-json module on the server. The `valkey/valkey-bundle` images include it. See [Storage Type](#storage-type).
 - **JSON metadata filters on valkey-search 1.0.x in cluster mode.** TAG and NUMERIC metadata filters on a JSON index fail on valkey-search 1.0.x (for example `valkey-bundle` 8.1.x) in cluster mode. See [Storage Type](#storage-type). Use HASH on such servers.
+- **One connection per call.** The node opens a new connection for each item in Get Many and Update, each call of Retrieve as Tool, and each insert batch (200 documents by default). Each connection runs one `INFO cluster` check and at least one `FT.INFO` read on the index, and it is closed when the call ends. Retrieve as Vector Store uses one connection for the whole run. n8n gives the node no end-of-execution hook for the other modes, so the node does not keep connections open between calls. This keeps the index check fresh and avoids leaked connections. For large Get Many or Update runs, or a server with a low connection limit, expect extra connection churn.
 - **No TEXT fields and no full-text search.** Only the vector is indexed by default; metadata can be indexed as TAG or NUMERIC.
 
 ## Credentials
