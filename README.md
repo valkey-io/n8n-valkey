@@ -127,6 +127,7 @@ Limits of JSON storage:
 
 - **Metadata filters in cluster mode on valkey-search 1.0.x.** On valkey-search 1.0.x in cluster mode, a TAG or NUMERIC metadata filter on a JSON index fails with `Index field '$.metadata.<name>' not exists`. Tested: `valkey-bundle` 8.1.11 (valkey-search 1.0.3) in cluster mode fails. It works in standalone mode on 8.1.11, and in standalone and cluster mode on `valkey-bundle` 9.1.4 (valkey-search 1.2.x). The integration tests, with both storage types, passed on node-based Amazon ElastiCache for Valkey 8.2.0 and 9.2.0 with cluster mode enabled, so the filters were not affected there. On a server that is affected, use Storage Type HASH.
 - **TAG fields cannot hold arrays.** With JSON, valkey-search does not find a document whose TAG field has an array value. The node therefore stops an insert whose TAG field has an array value (error code `invalid-metadata`). Use a comma-separated string, for example `a,b`, which is indexed as the tags `a` and `b`. Or use Storage Type HASH.
+- **Search results include the embedding.** This applies to JSON storage only. With JSON, each search hit returns the whole stored document, including the embedding, so the reply grows with the embedding dimension. The node reads only the content and the metadata, but the whole document still crosses the network. If payload size matters, for example with a high Top K or a remote server, use Storage Type HASH.
 
 ### Result order
 

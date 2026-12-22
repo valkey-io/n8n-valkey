@@ -28,7 +28,8 @@ function asText(value: unknown): string {
  * returned alone is not the same on all servers: valkey-search 1.0.3 returns
  * it JSON-encoded without the outer quotes (and leaves out an empty string),
  * 1.2.1 returns it unchanged (checked live on both). The whole document is the
- * same on both.
+ * same on both. The reply therefore includes the embedding; this is a known
+ * cost (see the README, Limits of JSON storage).
  */
 const DOCUMENT_PATH = '$';
 
