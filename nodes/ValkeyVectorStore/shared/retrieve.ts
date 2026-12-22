@@ -44,7 +44,7 @@ export async function buildRetrieveStore(
 			{
 				client,
 				metadataFilter,
-				indexDimension: vector ? vector.dim : NaN,
+				indexDimension: vector.dim,
 				metadataFields: fields,
 				updateMode: config.updateMode,
 				idField: config.idField,
