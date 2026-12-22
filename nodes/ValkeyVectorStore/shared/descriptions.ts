@@ -34,7 +34,8 @@ const indexOptionsField: INodeProperties = {
 			name: 'contentKey',
 			type: 'string',
 			default: 'content',
-			description: 'Hash field that stores the document text',
+			description:
+				'Hash field (JSON property with Storage Type JSON) that stores the document text. Must differ from the Embedding Key and the Metadata Key.',
 		},
 		{
 			displayName: 'Distance Metric',
@@ -52,7 +53,8 @@ const indexOptionsField: INodeProperties = {
 			name: 'vectorKey',
 			type: 'string',
 			default: 'content_vector',
-			description: 'Hash field that stores the embedding',
+			description:
+				'Hash field (JSON property with Storage Type JSON) that stores the embedding. Must differ from the Content Key and the Metadata Key.',
 		},
 		{
 			displayName: 'ID Metadata Field',
@@ -76,7 +78,8 @@ const indexOptionsField: INodeProperties = {
 			name: 'metadataKey',
 			type: 'string',
 			default: 'metadata',
-			description: 'Hash field that stores the document metadata as JSON',
+			description:
+				'Hash field that stores the document metadata as JSON text. With Storage Type JSON, the JSON property that holds the metadata object. Must differ from the Content Key and the Embedding Key.',
 		},
 		{
 			displayName: 'Storage Type',
