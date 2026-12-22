@@ -1,16 +1,8 @@
 import { GlideFt } from '@valkey/valkey-glide';
-import type {
-	Field,
-	FtCreateOptions,
-	FtInfoReturnType,
-	GlideClient,
-	GlideClusterClient,
-} from '@valkey/valkey-glide';
+import type { Field, FtCreateOptions, FtInfoReturnType } from '@valkey/valkey-glide';
 
+import type { ValkeyClient } from './client';
 import { SEARCH_MODULE_MISSING, ValkeyUserError, classifyFtError } from './errors';
-
-/** A connected client of either topology. */
-type ValkeyClient = GlideClient | GlideClusterClient;
 
 export const DISTANCE_METRICS = ['COSINE', 'L2', 'IP'] as const;
 export type DistanceMetric = (typeof DISTANCE_METRICS)[number];
