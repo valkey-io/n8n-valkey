@@ -137,10 +137,11 @@ export function readDocumentId(doc: Document, field: string, position: number): 
 function batchIds(documents: Document[], config: InsertConfig, state: InsertState): string[] {
 	const field = config.idField as string;
 	return documents.map((doc, index) => {
-		const id = readDocumentId(doc, field, index + 1);
+		const position = state.written + index + 1;
+		const id = readDocumentId(doc, field, position);
 		if (id === undefined) {
 			throw new ValkeyUserError(
-				`Document ${index + 1}: metadata field "${field}" (ID Metadata Field) is missing. Map it in the Document Loader's metadata, or clear ID Metadata Field to use random IDs.`,
+				`Document ${position}: metadata field "${field}" (ID Metadata Field) is missing. Map it in the Document Loader's metadata, or clear ID Metadata Field to use random IDs.`,
 				'invalid-id',
 			);
 		}
@@ -177,6 +178,7 @@ export function normalizeDocumentMetadata(
 	documents: Document[],
 	declared: MetadataField[],
 	storageType?: StorageType,
+	offset = 0,
 ): Document[] {
 	const numeric = declared.filter((field) => field.type === 'NUMERIC');
 	let result = documents;
@@ -196,7 +198,7 @@ export function normalizeDocumentMetadata(
 			return changed ? new Document({ ...doc, metadata: changed }) : doc;
 		});
 	}
-	validateDocumentMetadata(result, declared, storageType);
+	validateDocumentMetadata(result, declared, storageType, offset);
 	return result;
 }
 
@@ -208,6 +210,7 @@ export function validateDocumentMetadata(
 	documents: Document[],
 	declared: MetadataField[],
 	storageType?: StorageType,
+	offset = 0,
 ): void {
 	if (declared.length === 0) return;
 	documents.forEach((doc, index) => {
@@ -218,7 +221,7 @@ export function validateDocumentMetadata(
 			if (value === undefined || value === null) continue;
 			if (field.type === 'NUMERIC' && (typeof value !== 'number' || !Number.isFinite(value))) {
 				throw new ValkeyUserError(
-					`Document ${index + 1}: metadata field "${field.name}" is declared NUMERIC but has value ${describe(value)}.${
+					`Document ${offset + index + 1}: metadata field "${field.name}" is declared NUMERIC but has value ${describe(value)}.${
 						typeof value === 'string'
 							? ' Use a number or text that holds a plain number, for example 2024 or 12.5.'
 							: ''
@@ -233,13 +236,13 @@ export function validateDocumentMetadata(
 					// TAG filter finds nothing and no error is given (observed 2026-12-16
 					// on standalone servers), so refuse it.
 					throw new ValkeyUserError(
-						`Document ${index + 1}: metadata field "${field.name}" is indexed as TAG and has an array value. With Storage Type JSON a TAG array cannot be searched. Use a string instead; a comma-separated string such as "a,b" is indexed as the tags a and b. Or use Storage Type HASH.`,
+						`Document ${offset + index + 1}: metadata field "${field.name}" is indexed as TAG and has an array value. With Storage Type JSON a TAG array cannot be searched. Use a string instead; a comma-separated string such as "a,b" is indexed as the tags a and b. Or use Storage Type HASH.`,
 						'invalid-metadata',
 					);
 				}
 				if (!Array.isArray(value)) {
 					throw new ValkeyUserError(
-						`Document ${index + 1}: metadata field "${field.name}" is declared TAG but has value ${describe(value)}. TAG values must be strings or arrays of strings.`,
+						`Document ${offset + index + 1}: metadata field "${field.name}" is declared TAG but has value ${describe(value)}. TAG values must be strings or arrays of strings.`,
 						'invalid-metadata',
 					);
 				}
@@ -248,7 +251,7 @@ export function validateDocumentMetadata(
 				const position = value.findIndex((element) => typeof element !== 'string');
 				if (position !== -1) {
 					throw new ValkeyUserError(
-						`Document ${index + 1}: metadata field "${field.name}" is declared TAG but element ${position + 1} of its array is ${describe(value[position])}. TAG values must be strings or arrays of strings.`,
+						`Document ${offset + index + 1}: metadata field "${field.name}" is declared TAG but element ${position + 1} of its array is ${describe(value[position])}. TAG values must be strings or arrays of strings.`,
 						'invalid-metadata',
 					);
 				}
@@ -322,7 +325,12 @@ export async function insertBatch(
 	let openedClient: ValkeyClient | undefined;
 	try {
 		// Documents to write: NUMERIC values given as plain-number text are numbers.
-		let docs = normalizeDocumentMetadata(documents, config.declaredFields, config.storageType);
+		let docs = normalizeDocumentMetadata(
+			documents,
+			config.declaredFields,
+			config.storageType,
+			state.written,
+		);
 		const ids = config.idField ? batchIds(documents, config, state) : undefined;
 
 		// Embed first: the most likely failure (the embeddings API) then happens
@@ -338,7 +346,7 @@ export async function insertBatch(
 		// Check every vector, not only the first: a later empty, wrong-length or
 		// NaN vector would otherwise pass here and only fail in the library's
 		// write, after Delete Index and Documents has already deleted the index.
-		assertFiniteVectors(vectors, dimension);
+		assertFiniteVectors(vectors, dimension, state.written);
 
 		const client = await deps.openClient();
 		openedClient = client;
@@ -365,7 +373,7 @@ export async function insertBatch(
 				'insert',
 			);
 			const fields = metadataFields(info, config.metadataKey);
-			docs = normalizeDocumentMetadata(docs, fields, config.storageType);
+			docs = normalizeDocumentMetadata(docs, fields, config.storageType, state.written);
 			return fields;
 		};
 		let fields = await check();

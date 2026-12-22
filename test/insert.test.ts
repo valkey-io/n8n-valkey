@@ -3,7 +3,10 @@ import { Batch, GlideFt } from '@valkey/valkey-glide';
 
 import type { InsertConfig } from '../nodes/ValkeyVectorStore/shared/config';
 import { VectorAlgorithms } from '@langchain/valkey';
-import { normalizeIndexInfo } from '../nodes/ValkeyVectorStore/shared/indexSchema';
+import {
+	assertFiniteVectors,
+	normalizeIndexInfo,
+} from '../nodes/ValkeyVectorStore/shared/indexSchema';
 import type { IndexInfo, MetadataField } from '../nodes/ValkeyVectorStore/shared/indexSchema';
 import {
 	defaultInsertDeps,
@@ -1011,5 +1014,102 @@ describe('insertBatch with ID Metadata Field', () => {
 		);
 		await expect(failure).rejects.toMatchObject({ code: 'partial-write' });
 		expect(calls).toEqual([['faq-1', 'faq-2']]);
+	});
+});
+
+describe('document numbers across batches', () => {
+	const numeric = [{ name: 'year', type: 'NUMERIC' as const }];
+	const tag = [{ name: 'tag', type: 'TAG' as const }];
+
+	it('validateDocumentMetadata adds the offset to NUMERIC and TAG messages', () => {
+		expect(() => validateDocumentMetadata(docs(3, { year: 'x' }), numeric, undefined, 4)).toThrow(
+			'Document 5: ',
+		);
+		expect(() => validateDocumentMetadata(docs(2, { tag: 5 }), tag, undefined, 3)).toThrow(
+			'Document 4: ',
+		);
+	});
+
+	it('keeps the array element position text unchanged', () => {
+		expect(() => validateDocumentMetadata(docs(1, { tag: ['a', 2] }), tag, undefined, 10)).toThrow(
+			/Document 11: .*element 2 of its array/,
+		);
+	});
+
+	it('normalizeDocumentMetadata uses the same numbers', () => {
+		expect(() => normalizeDocumentMetadata(docs(3, { year: 'x' }), numeric, undefined, 4)).toThrow(
+			'Document 5: ',
+		);
+	});
+
+	async function firstBatch(config: InsertConfig) {
+		const { deps } = fakeDeps();
+		const state = newInsertState();
+		const first = docs(3, { year: 2020 }).map(
+			(doc, i) => new Document({ ...doc, metadata: { ...doc.metadata, id: `first-${i}` } }),
+		);
+		await insertBatch(config, embeddings(), first, state, deps);
+		expect(state.written).toBe(3);
+		return { deps, state };
+	}
+
+	it('numbers a bad NUMERIC value in batch 2 by the overall position', async () => {
+		const config = { ...baseConfig, declaredFields: numeric };
+		const { deps, state } = await firstBatch(config);
+		const second = docs(3, { year: 2021 });
+		second[1] = new Document({ pageContent: 'bad', metadata: { year: 'x' } });
+		const failure = insertBatch(config, embeddings(), second, state, deps);
+		await expect(failure).rejects.toThrow('Document 5');
+		await expect(insertBatch(config, embeddings(), second, state, deps)).rejects.toThrow(
+			'3 document(s) were written in earlier batches',
+		);
+	});
+
+	it('numbers a missing ID in batch 2 by the overall position', async () => {
+		const config = { ...baseConfig, idField: 'id' };
+		const { deps, state } = await firstBatch(config);
+		const second: Document[] = docs(3).map(
+			(doc, i) => new Document({ ...doc, metadata: { id: `second-${i}` } }),
+		);
+		second[1] = new Document({ pageContent: 'no id', metadata: {} });
+		const failure = insertBatch(config, embeddings(), second, state, deps);
+		await expect(failure).rejects.toThrow('Document 5');
+		await expect(insertBatch(config, embeddings(), second, state, deps)).rejects.toThrow(
+			'3 document(s) were written in earlier batches',
+		);
+	});
+
+	it('numbers an invalid ID value in batch 2 by the overall position', async () => {
+		const config = { ...baseConfig, idField: 'id' };
+		const { deps, state } = await firstBatch(config);
+		const second: Document[] = docs(3).map(
+			(doc, i) => new Document({ ...doc, metadata: { id: `second-${i}` } }),
+		);
+		second[1] = new Document({ pageContent: 'bad id', metadata: { id: { a: 1 } } });
+		const failure = insertBatch(config, embeddings(), second, state, deps);
+		await expect(failure).rejects.toThrow('Document 5');
+		await expect(insertBatch(config, embeddings(), second, state, deps)).rejects.toThrow(
+			'3 document(s) were written in earlier batches',
+		);
+	});
+
+	it('numbers a bad vector in batch 2 by the overall position', async () => {
+		const { deps, state } = await firstBatch(baseConfig);
+		const model = {
+			embedDocuments: jest.fn(async () => [
+				new Array(1536).fill(0.1),
+				new Array(1536).fill(Number.NaN),
+				new Array(1536).fill(0.1),
+			]),
+			embedQuery: jest.fn(),
+		};
+		await expect(insertBatch(baseConfig, model, docs(3), state, deps)).rejects.toThrow(
+			'for document 5;',
+		);
+	});
+
+	it('assertFiniteVectors adds the offset', () => {
+		expect(() => assertFiniteVectors([[1, 2], [1]], 2, 3)).toThrow('for document 5;');
+		expect(() => assertFiniteVectors([[1, 2], [1]], 2)).toThrow('for document 2;');
 	});
 });

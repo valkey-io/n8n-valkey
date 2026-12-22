@@ -453,14 +453,18 @@ export function assertDimension(indexName: string, indexDim: number, embeddingDi
  * turns those into null, so a stored vector would silently drop out of search.
  * Without `expectedLength`, the first vector sets the length.
  */
-export function assertFiniteVectors(vectors: number[][], expectedLength?: number): void {
+export function assertFiniteVectors(
+	vectors: number[][],
+	expectedLength?: number,
+	offset = 0,
+): void {
 	const dimension = expectedLength ?? vectors[0]?.length;
 	const invalidVectorIndex = vectors.findIndex(
 		(v) => v.length !== dimension || !v.every(Number.isFinite),
 	);
 	if (invalidVectorIndex !== -1) {
 		throw new ValkeyUserError(
-			`The embeddings model returned a vector of length ${vectors[invalidVectorIndex].length} for document ${invalidVectorIndex + 1}; expected ${dimension} finite numbers.`,
+			`The embeddings model returned a vector of length ${vectors[invalidVectorIndex].length} for document ${offset + invalidVectorIndex + 1}; expected ${dimension} finite numbers.`,
 			'embeddings-response',
 		);
 	}
