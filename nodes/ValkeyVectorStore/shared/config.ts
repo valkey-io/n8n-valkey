@@ -349,7 +349,12 @@ export function readInsertConfig(get: ParamReader): InsertConfig {
 		...base,
 		algorithm: readAlgorithm(options.algorithm),
 		ttl: readTtl(options),
-		clearIndex: options.clearIndex === true,
+		clearIndex: booleanFlag(
+			'Delete Index and Documents',
+			options.clearIndex,
+			false,
+			'invalid-parameter',
+		),
 		declaredFields: readDeclaredFields(get),
 	};
 }

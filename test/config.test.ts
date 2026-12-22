@@ -236,6 +236,35 @@ describe('readInsertConfig', () => {
 		expect(read).toThrow(expect.objectContaining({ code: 'invalid-parameter' }));
 	});
 
+	it.each([
+		[true, true],
+		['true', true],
+		[' TRUE ', true],
+		[false, false],
+		['false', false],
+		['', false],
+		[undefined, false],
+	])('reads Delete Index and Documents %j as %p', (clearIndex, expected) => {
+		expect(
+			readInsertConfig(params({ valkeyIndex: 'kb', insertOptions: { clearIndex } })).clearIndex,
+		).toBe(expected);
+	});
+
+	it('reads Delete Index and Documents as false when there are no insert options', () => {
+		expect(readInsertConfig(params({ valkeyIndex: 'kb' })).clearIndex).toBe(false);
+	});
+
+	it.each([
+		['yes', '"yes"'],
+		[1, '1'],
+		[{}, 'a value of type object'],
+	])('rejects Delete Index and Documents %j', (clearIndex, shown) => {
+		const read = () =>
+			readInsertConfig(params({ valkeyIndex: 'kb', insertOptions: { clearIndex } }));
+		expect(read).toThrow(`Delete Index and Documents must be true or false, got ${shown}.`);
+		expect(read).toThrow(expect.objectContaining({ code: 'invalid-parameter' }));
+	});
+
 	it('rejects a Vector Algorithm that is not text', () => {
 		expect(() =>
 			readInsertConfig(params({ valkeyIndex: 'kb', insertOptions: { algorithm: {} } })),
