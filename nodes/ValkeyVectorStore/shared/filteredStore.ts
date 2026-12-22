@@ -147,6 +147,16 @@ export class N8nValkeyVectorStore extends ValkeyVectorStore {
 	}
 
 	/**
+	 * This store never creates an index: Insert owns index creation. The library's
+	 * addVectors calls this before writing HASH documents. If the index is gone,
+	 * fail with the same error as the check in addVectors, instead of creating an
+	 * index with default HNSW/COSINE settings.
+	 */
+	async createIndex(): Promise<void> {
+		if (!(await this.checkIndexExists())) throw missingIndexError(this.indexName);
+	}
+
+	/**
 	 * Same checks as Insert before anything is written. Without the dimension
 	 * check, a vector of the wrong size would be stored but never indexed, so
 	 * the document would silently drop out of search.
@@ -154,7 +164,10 @@ export class N8nValkeyVectorStore extends ValkeyVectorStore {
 	 * The index is checked again here because it may have been dropped after
 	 * this store was built, for example by another execution's Delete Index and
 	 * Documents. Update fails then, rather than letting the library recreate the
-	 * index with settings that need not match the dropped one.
+	 * index with settings that need not match the dropped one. For HASH, the
+	 * library's addVectors would recreate it through createIndex, so createIndex
+	 * is overridden to throw. If the index is dropped between the check and the
+	 * write, the keys are written with no index, but an index is never recreated.
 	 */
 	async addVectors(
 		vectors: number[][],

@@ -366,6 +366,50 @@ describe('N8nValkeyVectorStore', () => {
 				expect(exec).not.toHaveBeenCalled();
 			});
 
+			it('does not recreate the index when it is dropped between the check and the HASH write', async () => {
+				const { store, exec } = await updateStore();
+				jest.spyOn(store, 'checkIndexExists').mockResolvedValueOnce(true).mockResolvedValue(false);
+				const ftCreate = jest.spyOn(GlideFt, 'create');
+
+				await expect(store.addVectors(vectors, [doc({})], { ids: ['faq-1'] })).rejects.toThrow(
+					expect.objectContaining({ code: 'index-not-found' }),
+				);
+				expect(ftCreate).not.toHaveBeenCalled();
+				expect(exec).not.toHaveBeenCalled();
+			});
+
+			describe('createIndex', () => {
+				it('resolves and creates nothing when the index exists', async () => {
+					const { store } = await updateStore();
+					jest.spyOn(store, 'checkIndexExists').mockResolvedValue(true);
+					const ftCreate = jest.spyOn(GlideFt, 'create');
+					await expect(store.createIndex()).resolves.toBeUndefined();
+					expect(ftCreate).not.toHaveBeenCalled();
+				});
+
+				it('fails with index-not-found when the index is missing', async () => {
+					const { store } = await updateStore();
+					jest.spyOn(store, 'checkIndexExists').mockResolvedValue(false);
+					const ftCreate = jest.spyOn(GlideFt, 'create');
+					const create = store.createIndex();
+					await expect(create).rejects.toThrow(
+						expect.objectContaining({ code: 'index-not-found' }),
+					);
+					await expect(create).rejects.toThrow('Index "kb" does not exist');
+					expect(ftCreate).not.toHaveBeenCalled();
+				});
+
+				it('rethrows a NOPERM or timeout failure unchanged', async () => {
+					const { store } = await updateStore();
+					const failure = new Error('NOPERM this user has no permissions to run FT.INFO');
+					jest.spyOn(GlideFt, 'info').mockRejectedValue(failure);
+					const ftCreate = jest.spyOn(GlideFt, 'create');
+					const create = store.createIndex();
+					await expect(create).rejects.toBe(failure);
+					expect(ftCreate).not.toHaveBeenCalled();
+				});
+			});
+
 			describe('with the real checkIndexExists', () => {
 				it('fails with index-not-found when FT.INFO says the index is missing', async () => {
 					const { store, exec } = await updateStore();
