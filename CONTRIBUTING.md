@@ -91,6 +91,10 @@ Signed-off-by: Your Name <your.email@example.com>
 Use `git commit -s` (or `--signoff`) to add this automatically. The `commit-msg` hook
 also adds it when it is missing. PRs that fail the DCO check will not be merged.
 
+## Dependencies
+
+`@valkey/valkey-glide` is pinned to the exact version that the vendored `vendor/langchain-valkey-*.tgz` requires. Dependabot ignores glide on purpose, because a glide-only bump installs a second copy under `@langchain/valkey`. Bump glide only together with a new tarball whose glide pin matches, and run `npm run test:int` against a cluster.
+
 ## Vendor neutrality
 
 The default setup path must work with self-hosted Valkey with Valkey Search (`valkey/valkey-bundle`) and no cloud account. Managed services that provide Valkey Search are welcome as clearly labeled optional sections. Disclose any affiliation with a vendor whose product you document.
