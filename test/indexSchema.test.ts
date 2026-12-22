@@ -640,7 +640,7 @@ describe('buildJsonIndexDefinition', () => {
 		algorithm: 'HNSW' as const,
 	};
 
-	it('uses JSON paths with dotless AS attributes, as tested in Task 1a', () => {
+	it('uses JSON paths with dotless AS attributes, because valkey-search 1.2.x rejects a dotted alias', () => {
 		const { schema, options } = buildJsonIndexDefinition({
 			...base,
 			fields: [

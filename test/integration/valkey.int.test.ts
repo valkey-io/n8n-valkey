@@ -125,8 +125,9 @@ async function jsonGet(client: ValkeyClient, key: string, path = '$'): Promise<u
 }
 
 /**
- * The error valkey-search 1.0.x gives for a filter on a JSON index in cluster
- * mode (Task 1a). The server writes it as "Index: field `$.metadata.tenant` not
+ * The error valkey-search 1.0.x gives for a TAG or NUMERIC filter on a JSON
+ * index in cluster mode (seen on valkey-search 1.0.3, valkey-bundle 8.1.11,
+ * 2026-12-16). The server writes it as "Index: field `$.metadata.tenant` not
  * exists", so the colon after "Index" is optional.
  */
 const JSON_FILTER_LIMIT_ERROR = /Index:? field .* not exists/;

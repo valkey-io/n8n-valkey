@@ -185,8 +185,9 @@ export function validateDocumentMetadata(
 			if (field.type === 'TAG') {
 				if (typeof value === 'string') continue;
 				if (storageType === 'JSON' && Array.isArray(value)) {
-					// An array at a TAG path is stored but never found by a filter, on
-					// every valkey-search version tested (Task 1a/1c), so refuse it.
+					// valkey-search 1.0.3 and 1.2.1 store a JSON array at a TAG path, but a
+					// TAG filter finds nothing and no error is given (observed 2026-12-16
+					// on standalone servers), so refuse it.
 					throw new ValkeyUserError(
 						`Document ${index + 1}: metadata field "${field.name}" is indexed as TAG and has an array value. With Storage Type JSON a TAG array cannot be searched. Use a string instead; a comma-separated string such as "a,b" is indexed as the tags a and b. Or use Storage Type HASH.`,
 						'invalid-metadata',
