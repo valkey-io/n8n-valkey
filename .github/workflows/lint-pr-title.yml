@@ -4,7 +4,7 @@ on:
   # Using pull_request (not pull_request_target) intentionally: title-linting
   # needs no base-repo secrets. Do not add a checkout of untrusted PR code here.
   pull_request:
-    types: [opened, edited, reopened]
+    types: [opened, edited, synchronize, reopened]
 
 permissions:
   pull-requests: read
