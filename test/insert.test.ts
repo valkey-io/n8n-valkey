@@ -540,6 +540,67 @@ describe('insertBatch', () => {
 		expect(state.written).toBe(450);
 	});
 
+	describe('deleted-key count', () => {
+		it('logs the count once per execution across batches', async () => {
+			const { deps } = fakeDeps({ info: normalizeIndexInfo(HASH_INDEX) });
+			deps.clear = jest.fn(async () => 7);
+			const log = jest.fn();
+			deps.log = log;
+			const config = { ...baseConfig, clearIndex: true };
+			const state = newInsertState();
+			await insertBatch(config, embeddings(), docs(200), state, deps);
+			await insertBatch(config, embeddings(), docs(200), state, deps);
+			expect(log).toHaveBeenCalledTimes(1);
+			expect(log.mock.calls[0][0]).toContain('7 key(s)');
+			expect(state.deletedKeys).toBe(7);
+		});
+
+		it('puts the count in the partial-write error', async () => {
+			const { deps } = fakeDeps({
+				info: normalizeIndexInfo({ ...HASH_INDEX, key_prefixes: ['doc:old:'] }),
+				addVectors: async () => {
+					throw new Error('OOM command not allowed');
+				},
+			});
+			deps.clear = jest.fn(async () => 7);
+			await expect(
+				insertBatch(
+					{ ...baseConfig, clearIndex: true },
+					embeddings(),
+					docs(2),
+					newInsertState(),
+					deps,
+				),
+			).rejects.toThrow('deleted 7 key(s) under "doc:old:"');
+		});
+
+		it('does not log when Delete Index and Documents is off', async () => {
+			const { deps } = fakeDeps();
+			const log = jest.fn();
+			deps.log = log;
+			await insertBatch(baseConfig, embeddings(), docs(2), newInsertState(), deps);
+			expect(log).not.toHaveBeenCalled();
+		});
+
+		it('works without a log function', async () => {
+			const { deps } = fakeDeps({ info: normalizeIndexInfo(HASH_INDEX) });
+			await expect(
+				insertBatch(
+					{ ...baseConfig, clearIndex: true },
+					embeddings(),
+					docs(2),
+					newInsertState(),
+					deps,
+				),
+			).resolves.toBeUndefined();
+		});
+
+		it('defaultInsertDeps passes the log function on', () => {
+			const log = jest.fn();
+			expect(defaultInsertDeps(async () => ({}) as never, log).log).toBe(log);
+		});
+	});
+
 	it('does not clear when embedding fails', async () => {
 		const { deps, events } = fakeDeps({ info: normalizeIndexInfo(HASH_INDEX) });
 		await expect(
@@ -724,7 +785,7 @@ describe('insertBatch', () => {
 				deps,
 			),
 		).rejects.toThrow(
-			'The index was cleared before this insert (deleted documents under "doc:old:")',
+			'The index was cleared before this insert (deleted 0 key(s) under "doc:old:")',
 		);
 	});
 
@@ -761,7 +822,7 @@ describe('insertBatch', () => {
 		// Nothing of this batch was written, so the message does not say part of it may have been.
 		await expect(failure).rejects.toHaveProperty(
 			'message',
-			'429 rate limit The index was cleared before this insert (deleted documents under "doc:kb:"), so its previous documents are gone. 200 document(s) were written in earlier batches.',
+			'429 rate limit The index was cleared before this insert (deleted 0 key(s) under "doc:kb:"), so its previous documents are gone. 200 document(s) were written in earlier batches.',
 		);
 		await expect(failure).rejects.toMatchObject({ code: 'partial-write' });
 	});

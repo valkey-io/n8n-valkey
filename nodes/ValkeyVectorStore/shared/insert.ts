@@ -22,19 +22,23 @@ export interface InsertState {
 	cleared: boolean;
 	/** Key prefixes Delete Index and Documents deleted under, for error messages. */
 	clearedPrefixes: string[];
+	/** Number of keys Delete Index and Documents deleted, for the log and error messages. */
+	deletedKeys: number;
 	written: number;
 	/** IDs already used in this execution (ID Metadata Field), without the key prefix. */
 	seenIds: Set<string>;
 }
 
 export function newInsertState(): InsertState {
-	return { cleared: false, clearedPrefixes: [], written: 0, seenIds: new Set() };
+	return { cleared: false, clearedPrefixes: [], deletedKeys: 0, written: 0, seenIds: new Set() };
 }
 
 export interface InsertDeps {
 	openClient: () => Promise<ValkeyClient>;
 	readInfo: (client: ValkeyClient, indexName: string) => Promise<IndexInfo | null>;
 	clear: (client: ValkeyClient, indexName: string, keyPrefixes: string[]) => Promise<number>;
+	/** Receives one message when Delete Index and Documents has deleted the documents. */
+	log?: (message: string) => void;
 	/**
 	 * `fields` are the metadata fields to write as separate hash fields (or, for
 	 * Storage Type JSON, the indexed fields): those of the existing index, or the
@@ -52,8 +56,12 @@ export interface InsertDeps {
 	) => Promise<void>;
 }
 
-export const defaultInsertDeps = (openClient: () => Promise<ValkeyClient>): InsertDeps => ({
+export const defaultInsertDeps = (
+	openClient: () => Promise<ValkeyClient>,
+	log?: (message: string) => void,
+): InsertDeps => ({
 	openClient,
+	log,
 	readInfo: async (client, indexName) => await readIndexInfo(client, indexName),
 	clear: async (client, indexName, keyPrefixes) => await clearIndex(client, indexName, keyPrefixes),
 	addVectors: async (client, config, embeddings, vectors, documents, ids, fields) => {
@@ -287,7 +295,7 @@ function partialWriteContext(state: InsertState, writing: boolean): string {
 	const parts: string[] = [];
 	if (state.cleared) {
 		const where = state.clearedPrefixes.length
-			? ` (deleted documents under ${state.clearedPrefixes.map((p) => `"${p}"`).join(', ')})`
+			? ` (deleted ${state.deletedKeys} key(s) under ${state.clearedPrefixes.map((p) => `"${p}"`).join(', ')})`
 			: '';
 		parts.push(
 			`The index was cleared before this insert${where}, so its previous documents are gone.`,
@@ -355,9 +363,13 @@ export async function insertBatch(
 			// are its documents, whatever Key Prefix is configured now.
 			const existing = await deps.readInfo(client, config.indexName);
 			const prefixes = prefixesToClear(existing?.prefixes, config.keyPrefix, config.indexName);
-			await deps.clear(client, config.indexName, prefixes);
+			const deleted = await deps.clear(client, config.indexName, prefixes);
 			state.cleared = true;
 			state.clearedPrefixes = prefixes;
+			state.deletedKeys = deleted;
+			deps.log?.(
+				`Deleted ${deleted} key(s) under ${prefixes.map((p) => `"${p}"`).join(', ')} and dropped index "${config.indexName}" (Delete Index and Documents).`,
+			);
 		}
 
 		// Returns the metadata fields to write. An existing index decides them:

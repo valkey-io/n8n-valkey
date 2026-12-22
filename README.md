@@ -108,7 +108,7 @@ The Content Key, Metadata Key and Embedding Key must be different from each othe
 |---|---|---|
 | Vector Algorithm | HNSW | HNSW or FLAT. Only used when the index is created. |
 | TTL (Seconds) | 0 (never) | Expire each inserted document |
-| Delete Index and Documents | off | Delete the index **and all of its documents** (every key under the prefix the index was built with), then insert. **Permanently deletes data.** This happens once per run, after the first batch has been embedded, so an embeddings failure leaves the old data intact. If the insert fails after the delete, the old data is not restored. If the delete itself fails partway (for example a lost connection), the index is kept and the error says how many keys were deleted; run the node again to finish. |
+| Delete Index and Documents | off | Delete the index **and all of its documents** (every key under the prefix the index was built with), then insert. **Permanently deletes data.** This happens once per run, after the first batch has been embedded, so an embeddings failure leaves the old data intact. If the insert fails after the delete, the old data is not restored. If the delete itself fails partway (for example a lost connection), the index is kept and the error says how many keys were deleted; run the node again to finish. The node logs how many keys it deleted, and the error text of a failed insert after the delete includes the count. |
 
 The vector dimension is taken from the connected Embeddings model when the index is created.
 

@@ -136,7 +136,10 @@ const VectorStoreValkeyBase = createVectorStoreNode<ValkeyStoreHandle>({
 				embeddings,
 				documents,
 				state,
-				defaultInsertDeps(async () => await openClient(context)),
+				defaultInsertDeps(
+					async () => await openClient(context),
+					(message) => context.logger.info(message),
+				),
 			);
 		} catch (error) {
 			toNodeError(context, error, itemIndex);
