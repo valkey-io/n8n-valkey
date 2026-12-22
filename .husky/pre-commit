@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs before every commit. Installed automatically by Husky via the `prepare`
+# script on `npm install`. Skip once with `git commit --no-verify`.
+# Integration and end-to-end tests run in CI only (.github/workflows).
+set -e
+
+echo "pre-commit: npm run lint"
+npm run lint --silent
+
+echo "pre-commit: npm run format:check"
+npm run format:check --silent
+
+echo "pre-commit: npm run test:unit"
+npm run test:unit --silent

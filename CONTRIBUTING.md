@@ -72,12 +72,13 @@ When you report a bug, include:
 Git hooks are managed by [Husky](https://typicode.github.io/husky/) and installed
 automatically when you run `npm install`:
 
-- **`pre-commit`** runs `npm run lint`, `npm run format:check`, `npm run test:unit`,
-  and `npm run test:int`. The integration tests need a running Valkey instance; set
-  `VALKEY_HOST` / `VALKEY_PORT` to point at it, or skip the hook for a single commit
-  with `git commit --no-verify`.
-- **`commit-msg`** adds the DCO `Signed-off-by` trailer when it is missing, then
-  checks the message against [Conventional Commits](https://www.conventionalcommits.org/)
+- **`pre-commit`** runs `npm run lint`, `npm run format:check` and
+  `npm run test:unit`. The integration and end-to-end tests run in CI only. Run
+  `npm run test:int` yourself against a Valkey instance if you change code that
+  talks to the server. To skip the hook for a single commit, use
+  `git commit --no-verify`.
+- **`commit-msg`** adds the DCO `Signed-off-by` trailer for the committer (the
+  identity `git commit -s` uses) when it is missing, then checks the message against [Conventional Commits](https://www.conventionalcommits.org/)
   with commitlint.
 
 ## Developer Certificate of Origin (DCO)
@@ -89,7 +90,11 @@ Signed-off-by: Your Name <your.email@example.com>
 ```
 
 Use `git commit -s` (or `--signoff`) to add this automatically. The `commit-msg` hook
-also adds it when it is missing. PRs that fail the DCO check will not be merged.
+also adds it, for the committer, when it is missing. PRs that fail the DCO check will not be merged.
+
+## Dependencies
+
+`@valkey/valkey-glide` is pinned to the exact version that the vendored `vendor/langchain-valkey-*.tgz` requires. Dependabot ignores glide on purpose, because a glide-only bump installs a second copy under `@langchain/valkey`. Bump glide only together with a new tarball whose glide pin matches, and run `npm run test:int` against a cluster.
 
 ## Vendor neutrality
 
@@ -120,7 +125,7 @@ Commit messages must follow [Conventional Commits](https://www.conventionalcommi
 ```
 
 The allowed types are `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`,
-`style`, and `chore`. For example:
+`style`, `chore`, and `revert`. For example:
 
 ```text
 feat(credentials): add TLS option
@@ -128,7 +133,13 @@ fix(insert): handle empty metadata
 docs: update installation section
 ```
 
-Pull requests with non-conforming commit messages will fail CI.
+To write a breaking change, add `!` after the type (or after the scope), for example
+`feat(credentials)!: remove the legacy option`. You can also add a `BREAKING CHANGE:`
+footer to the commit message.
+
+The pull request title must follow the same format and use the same types. The
+`lint-pr-title.yml` workflow checks the title. Pull requests with non-conforming
+commit messages or a non-conforming title will fail CI.
 
 Always sign off: `git commit -s`.
 

@@ -1,0 +1,113 @@
+name: Security
+
+# Static analysis (Semgrep and CodeQL), secret scanning, a dependency audit and
+# a dependency review of pull requests (new high or critical vulnerabilities,
+# including dev dependencies).
+# Runs on pull requests and on pushes to main. Other workflows can also call it
+# (workflow_call).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep:
+    name: Semgrep
+    runs-on: ubuntu-24.04
+    container:
+      # Pinned by version and digest. When you update it, change both together.
+      image: semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Run Semgrep
+        run: semgrep scan --config auto --error --exclude-rule generic.secrets.security.detected-private-key.detected-private-key
+
+  git-secrets:
+    name: Git secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install git-secrets 1.3.0
+        run: |
+          git clone --quiet https://github.com/awslabs/git-secrets.git "$RUNNER_TEMP/git-secrets"
+          git -C "$RUNNER_TEMP/git-secrets" checkout --quiet ad82d68ee924906a0401dfd48de5057731a9bc84
+          sudo make -C "$RUNNER_TEMP/git-secrets" install
+      - name: Scan for AWS credentials
+        run: |
+          git secrets --register-aws
+          git secrets --scan
+
+  npm-audit:
+    name: npm audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 'lts/*'
+      - name: Audit the shipped dependency tree
+        # Audits only this package's runtime dependencies, resolved the way n8n
+        # installs a community node: peer dependencies come from n8n, so they
+        # are not installed. Dev tooling and n8n's own packages are not shipped,
+        # and Dependabot reports their advisories from the repository lockfile.
+        # Copying vendor/ is needed only while @langchain/valkey is a vendored
+        # tarball.
+        run: |
+          dir="$RUNNER_TEMP/shipped"
+          mkdir -p "$dir"
+          cp -R vendor "$dir/"
+          jq '{name, version, dependencies}' package.json > "$dir/package.json"
+          cd "$dir"
+          npm install --package-lock-only --legacy-peer-deps --ignore-scripts
+          npm audit --audit-level=high
+
+  codeql:
+    name: CodeQL
+    runs-on: ubuntu-24.04
+    permissions:
+      # Uploads the results to the repository's code scanning alerts.
+      security-events: write
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        with:
+          # Covers both JavaScript and TypeScript. No build is needed: CodeQL
+          # reads the TypeScript sources directly.
+          languages: javascript-typescript
+          build-mode: none
+      - name: Run CodeQL analysis
+        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        with:
+          category: '/language:javascript-typescript'
+
+  dependency-review:
+    name: Dependency review
+    # Leaf job: no other job may use it in `needs:`. github.event_name is the
+    # caller's event, so the job is skipped (not failed) for workflow_dispatch
+    # and for any caller that does not run on pull_request.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Review dependency changes
+        # Checks the package-lock.json diff of the PR, including dev
+        # dependencies that the npm-audit job does not cover. The repository
+        # must have the dependency graph on. Public repositories do not need
+        # GitHub Advanced Security. Private repositories do.
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          # zod 3.x (high severity: memory use when it validates oversized
+          # collections). zod 3.x has no fix, and n8n and LangChain need zod 3.
+          # Remove this line when they move to zod 4.6.6 or later.
+          allow-ghsas: GHSA-mrhx-c7xc-m3w5
