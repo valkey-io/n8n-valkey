@@ -217,14 +217,23 @@ export function validateDocumentMetadata(
  * Prefixes whose keys Delete Index and Documents deletes. An existing index is
  * cleared by the prefixes it was built with, so a changed Key Prefix setting
  * cannot leave its documents behind. Without an index (for example one dropped
- * by hand), the configured prefix is used.
+ * by hand), the configured prefix is used. Nothing proves that those keys
+ * belong to this node, and a prefix is a plain string match (`kb` also matches
+ * `kb2:*`), so that prefix must end in a separator.
  */
 function prefixesToClear(
 	existingPrefixes: string[] | undefined,
 	configuredPrefix: string,
+	indexName: string,
 ): string[] {
-	const prefixes = existingPrefixes?.length ? existingPrefixes : [configuredPrefix];
-	return [...new Set(prefixes)];
+	if (existingPrefixes?.length) return [...new Set(existingPrefixes)];
+	if (/[A-Za-z0-9]$/.test(configuredPrefix)) {
+		throw new ValkeyUserError(
+			`Delete Index and Documents cannot find index "${indexName}", so it would delete every key that starts with the Key Prefix "${configuredPrefix}", which can include keys of other indexes or applications. Nothing was deleted. End the Key Prefix with a separator such as ":" (for example "${configuredPrefix}:").`,
+			'clear-index-failed',
+		);
+	}
+	return [configuredPrefix];
 }
 
 function partialWriteContext(state: InsertState, writing: boolean): string {
@@ -292,7 +301,7 @@ export async function insertBatch(
 			// Read the index before dropping it: its own prefixes say which keys
 			// are its documents, whatever Key Prefix is configured now.
 			const existing = await deps.readInfo(client, config.indexName);
-			const prefixes = prefixesToClear(existing?.prefixes, config.keyPrefix);
+			const prefixes = prefixesToClear(existing?.prefixes, config.keyPrefix, config.indexName);
 			await deps.clear(client, config.indexName, prefixes);
 			state.cleared = true;
 			state.clearedPrefixes = prefixes;

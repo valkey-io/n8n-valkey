@@ -137,6 +137,7 @@ Get Many and the retrieve modes return the closest documents first, with both st
 
 - **Use it only on indexes this node created.** It deletes every key under the index's key prefixes, whatever type the key is or whichever application wrote it. An index made by another tool can cover other kinds of keys, such as JSON documents, and all of them are deleted.
 - **Give each workflow its own index name and key prefix.** If two workflows share them, a document inserted by one while the other is running Delete Index and Documents can be left behind without an index, and the other run can recreate the index between the delete and the drop.
+- **End the Key Prefix with a separator.** If the index no longer exists, the node deletes by the Key Prefix option, and a prefix is a plain string match: `kb` also matches `kb2:*`. In this case the node requires the prefix to end in a separator such as `:` and stops before it deletes anything. An existing index is always cleared by its own prefixes.
 - **Do not leave it on in a workflow that adds documents over time.** It runs on every execution and replaces the index's contents each time.
 - **Do not use it inside Loop Over Items.** It runs once each time the node runs, and a loop runs the node once for each pass. Each pass then deletes the documents of the earlier passes, and only the last pass is kept. Run the node once on all items, or put the clear in a first, separate Insert run that has the option on, and turn it off in the loop.
 

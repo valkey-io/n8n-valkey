@@ -495,6 +495,93 @@ describe('insertBatch', () => {
 		expect(deps.clear).toHaveBeenCalledWith(expect.anything(), 'kb', ['doc:kb:']);
 	});
 
+	it('refuses to clear by a Key Prefix without a separator when the index no longer exists', async () => {
+		const { deps, events } = fakeDeps({ info: null });
+		await expect(
+			insertBatch(
+				{ ...baseConfig, keyPrefix: 'kb', clearIndex: true },
+				embeddings(),
+				docs(1),
+				newInsertState(),
+				deps,
+			),
+		).rejects.toMatchObject({
+			code: 'clear-index-failed',
+			message: expect.stringContaining('Key Prefix "kb"'),
+		});
+		expect(deps.clear).not.toHaveBeenCalled();
+		expect(deps.addVectors).not.toHaveBeenCalled();
+		expect(events).toEqual([]);
+	});
+
+	it('clears by a Key Prefix that ends in a colon when the index no longer exists', async () => {
+		const { deps } = fakeDeps({ info: null });
+		await insertBatch(
+			{ ...baseConfig, keyPrefix: 'kb:', clearIndex: true },
+			embeddings(),
+			docs(1),
+			newInsertState(),
+			deps,
+		);
+		expect(deps.clear).toHaveBeenCalledWith(expect.anything(), 'kb', ['kb:']);
+	});
+
+	it.each(['kb/', 'kb-', 'kb_', 'kb.'])(
+		'accepts the separator in Key Prefix %s when the index no longer exists',
+		async (keyPrefix) => {
+			const { deps } = fakeDeps({ info: null });
+			await insertBatch(
+				{ ...baseConfig, keyPrefix, clearIndex: true },
+				embeddings(),
+				docs(1),
+				newInsertState(),
+				deps,
+			);
+			expect(deps.clear).toHaveBeenCalledWith(expect.anything(), 'kb', [keyPrefix]);
+		},
+	);
+
+	it('clears by the prefixes of an existing index even when they end in a letter', async () => {
+		const existing = normalizeIndexInfo({ ...HASH_INDEX, key_prefixes: ['kb'] });
+		const { deps } = fakeDeps({ info: existing });
+		await insertBatch(
+			{ ...baseConfig, keyPrefix: 'kb', clearIndex: true },
+			embeddings(),
+			docs(1),
+			newInsertState(),
+			deps,
+		);
+		expect(deps.clear).toHaveBeenCalledWith(expect.anything(), 'kb', ['kb']);
+	});
+
+	it('refuses a Key Prefix without a separator when the existing index has no prefixes', async () => {
+		const existing = normalizeIndexInfo({ ...HASH_INDEX, key_prefixes: [] });
+		const { deps } = fakeDeps({ info: existing });
+		await expect(
+			insertBatch(
+				{ ...baseConfig, keyPrefix: 'kb', clearIndex: true },
+				embeddings(),
+				docs(1),
+				newInsertState(),
+				deps,
+			),
+		).rejects.toMatchObject({ code: 'clear-index-failed' });
+		expect(deps.clear).not.toHaveBeenCalled();
+	});
+
+	it('does not check the Key Prefix separator when Delete Index and Documents is off', async () => {
+		const { deps } = fakeDeps({ info: null });
+		await insertBatch(
+			{ ...baseConfig, keyPrefix: 'kb', clearIndex: false },
+			embeddings(),
+			docs(1),
+			newInsertState(),
+			deps,
+		);
+		expect(deps.clear).not.toHaveBeenCalled();
+		expect(deps.addVectors).toHaveBeenCalled();
+	});
+
 	it('names the cleared prefixes when writing fails after clearing', async () => {
 		const { deps } = fakeDeps({
 			info: normalizeIndexInfo({ ...HASH_INDEX, key_prefixes: ['doc:old:'] }),
