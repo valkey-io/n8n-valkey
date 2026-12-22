@@ -279,6 +279,28 @@ describe('N8nValkeyVectorStore', () => {
 			expect(write).not.toHaveBeenCalled();
 		});
 
+		it('writes NUMERIC text as a number through addVectors', async () => {
+			const { store } = await storeWithFilter([]);
+			jest.spyOn(store, 'checkIndexExists').mockResolvedValue(true);
+			const write = libraryWrite();
+			const input = doc({ source: 'a.pdf', year: '2024' });
+			await store.addVectors([new Array(1536).fill(0)], [input], { ids: ['doc1'] });
+			expect((write.mock.calls[0][1] as Document[])[0].metadata).toEqual({
+				source: 'a.pdf',
+				year: 2024,
+			});
+			expect(input.metadata.year).toBe('2024');
+		});
+
+		it('writes NUMERIC text as a number through addDocuments', async () => {
+			const { store } = await storeWithFilter([]);
+			const write = jest
+				.spyOn(Object.getPrototypeOf(N8nValkeyVectorStore.prototype), 'addDocuments')
+				.mockResolvedValue(['doc1']);
+			await store.addDocuments([doc({ year: '2024' })], { ids: ['doc1'] });
+			expect((write.mock.calls[0][0] as Document[])[0].metadata).toEqual({ year: 2024 });
+		});
+
 		it('writes a valid document through the library', async () => {
 			const { store } = await storeWithFilter([]);
 			jest.spyOn(store, 'checkIndexExists').mockResolvedValue(true);

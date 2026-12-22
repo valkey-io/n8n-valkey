@@ -11,7 +11,7 @@ import type { DistanceMetric, MetadataField, StorageType } from './indexSchema';
 import {
 	readDocumentId,
 	stripKeyPrefix,
-	validateDocumentMetadata,
+	normalizeDocumentMetadata,
 	withOwnMetadata,
 } from './insert';
 import { searchJson, sortNearestFirst } from './jsonSearch';
@@ -66,8 +66,12 @@ export class N8nValkeyVectorStore extends ValkeyVectorStore {
 	 */
 	async addDocuments(documents: Document[], options?: ValkeyAddOptions): Promise<string[]> {
 		const docs = this.options.updateMode ? this.checkUpdate(documents, options?.ids) : documents;
-		validateDocumentMetadata(docs, this.options.metadataFields ?? [], this.options.storageType);
-		return await super.addDocuments(docs, options);
+		const normalized = normalizeDocumentMetadata(
+			docs,
+			this.options.metadataFields ?? [],
+			this.options.storageType,
+		);
+		return await super.addDocuments(normalized, options);
 	}
 
 	/** Update checks: every document needs an ID, and the ID Metadata Field follows it. */
@@ -111,7 +115,7 @@ export class N8nValkeyVectorStore extends ValkeyVectorStore {
 		documents: Document[],
 		options?: ValkeyAddOptions,
 	): Promise<string[]> {
-		validateDocumentMetadata(
+		const normalized = normalizeDocumentMetadata(
 			documents,
 			this.options.metadataFields ?? [],
 			this.options.storageType,
@@ -138,12 +142,12 @@ export class N8nValkeyVectorStore extends ValkeyVectorStore {
 					ttl: this.ttl,
 				},
 				vectors,
-				withOwnMetadata(documents),
+				withOwnMetadata(normalized),
 				options?.ids,
 				this.options.metadataFields ?? [],
 			);
 		}
-		return await super.addVectors(vectors, withOwnMetadata(documents), options);
+		return await super.addVectors(vectors, withOwnMetadata(normalized), options);
 	}
 
 	async similaritySearchVectorWithScore(query: number[], k: number): Promise<[Document, number][]> {

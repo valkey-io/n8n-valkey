@@ -146,7 +146,7 @@ Get Many and the retrieve modes return the closest documents first, with both st
 Every document's metadata is stored and returned with results. To **filter** on a field, declare it in **Metadata Fields to Index** on the Insert node before the index is created:
 
 - **TAG**: exact match on strings or arrays of strings, ignoring letter case, for example `source`, `tenant`. Every element of an array must be a string; an insert whose TAG value is a number, a boolean, an object, or an array containing any of these fails. TAG fields that the node creates are case-insensitive, so `Acme` and `acme` match each other. An index created with `CASESENSITIVE` keeps that setting.
-- **NUMERIC**: number ranges, for example `year`, `page`.
+- **NUMERIC**: number ranges, for example `year`, `page`. A NUMERIC value given as text that is a plain number, such as `2024`, is stored as a number. Other text is rejected.
 
 Only top-level metadata keys can be indexed. To filter on a nested value, copy it to a top-level key before inserting, for example `tenant` set to `{{ $json.customer.tenant }}` in the Default Data Loader's metadata.
 

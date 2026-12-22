@@ -160,6 +160,43 @@ function describe(value: unknown): string {
 	return typeof value === 'string' ? `"${value}"` : `${JSON.stringify(value)} (${typeof value})`;
 }
 
+/** Text that holds a plain decimal number: no hex, no separators, no NaN or Infinity. */
+const PLAIN_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
+
+/**
+ * Returns the documents with NUMERIC values given as plain-number text (such
+ * as the fixed text `2024` of a Document Loader) converted to numbers, after
+ * the same checks as validateDocumentMetadata. A changed document is a copy;
+ * the caller's documents are never changed, and an unchanged document is the
+ * same object.
+ */
+export function normalizeDocumentMetadata(
+	documents: Document[],
+	declared: MetadataField[],
+	storageType?: StorageType,
+): Document[] {
+	const numeric = declared.filter((field) => field.type === 'NUMERIC');
+	let result = documents;
+	if (numeric.length > 0) {
+		result = documents.map((doc) => {
+			const metadata = (doc.metadata ?? {}) as Record<string, unknown>;
+			let changed: Record<string, unknown> | undefined;
+			for (const field of numeric) {
+				const value = hasOwn(metadata, field.name) ? metadata[field.name] : undefined;
+				if (typeof value !== 'string') continue;
+				const text = value.trim();
+				const converted = PLAIN_NUMBER.test(text) ? Number(text) : Number.NaN;
+				if (!Number.isFinite(converted)) continue;
+				changed ??= { ...metadata };
+				changed[field.name] = converted;
+			}
+			return changed ? new Document({ ...doc, metadata: changed }) : doc;
+		});
+	}
+	validateDocumentMetadata(result, declared, storageType);
+	return result;
+}
+
 /**
  * Checks declared fields before anything is embedded or written, with a
  * message naming the document, field and value.
@@ -178,7 +215,11 @@ export function validateDocumentMetadata(
 			if (value === undefined || value === null) continue;
 			if (field.type === 'NUMERIC' && (typeof value !== 'number' || !Number.isFinite(value))) {
 				throw new ValkeyUserError(
-					`Document ${index + 1}: metadata field "${field.name}" is declared NUMERIC but has value ${describe(value)}.`,
+					`Document ${index + 1}: metadata field "${field.name}" is declared NUMERIC but has value ${describe(value)}.${
+						typeof value === 'string'
+							? ' Use a number or text that holds a plain number, for example 2024 or 12.5.'
+							: ''
+					}`,
 					'invalid-metadata',
 				);
 			}
@@ -277,7 +318,8 @@ export async function insertBatch(
 	// Set once connected, so the finally block closes only a client that was opened.
 	let openedClient: ValkeyClient | undefined;
 	try {
-		validateDocumentMetadata(documents, config.declaredFields, config.storageType);
+		// Documents to write: NUMERIC values given as plain-number text are numbers.
+		let docs = normalizeDocumentMetadata(documents, config.declaredFields, config.storageType);
 		const ids = config.idField ? batchIds(documents, config, state) : undefined;
 
 		// Embed first: the most likely failure (the embeddings API) then happens
@@ -320,14 +362,14 @@ export async function insertBatch(
 				'insert',
 			);
 			const fields = metadataFields(info, config.metadataKey);
-			validateDocumentMetadata(documents, fields, config.storageType);
+			docs = normalizeDocumentMetadata(docs, fields, config.storageType);
 			return fields;
 		};
 		let fields = await check();
 
 		writing = true;
 		try {
-			await deps.addVectors(client, config, embeddings, vectors, documents, ids, fields);
+			await deps.addVectors(client, config, embeddings, vectors, docs, ids, fields);
 		} catch (error) {
 			// Another execution created the index between our FT.INFO and the
 			// library's FT.CREATE. Check the index it created, then retry once.
@@ -335,7 +377,7 @@ export async function insertBatch(
 			writing = false;
 			fields = await check();
 			writing = true;
-			await deps.addVectors(client, config, embeddings, vectors, documents, ids, fields);
+			await deps.addVectors(client, config, embeddings, vectors, docs, ids, fields);
 		}
 		state.written += documents.length;
 	} catch (error) {

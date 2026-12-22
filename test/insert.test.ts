@@ -9,6 +9,7 @@ import {
 	defaultInsertDeps,
 	insertBatch,
 	newInsertState,
+	normalizeDocumentMetadata,
 	validateDocumentMetadata,
 	withOwnMetadata,
 } from '../nodes/ValkeyVectorStore/shared/insert';
@@ -165,6 +166,128 @@ describe('validateDocumentMetadata for Storage Type JSON', () => {
 
 	it('allows an array in a field that is not indexed', () => {
 		expect(() => validateDocumentMetadata(docs(1, { other: ['a'] }), [], 'JSON')).not.toThrow();
+	});
+});
+
+describe('normalizeDocumentMetadata', () => {
+	const YEAR: MetadataField[] = [{ name: 'year', type: 'NUMERIC' }];
+	const yearOf = (value: unknown, storage?: 'HASH' | 'JSON') =>
+		normalizeDocumentMetadata(docs(1, { year: value }), YEAR, storage)[0].metadata.year;
+
+	it.each([
+		['2024', 2024],
+		[' 12.5 ', 12.5],
+		['12.5', 12.5],
+		['-3', -3],
+		['+3', 3],
+		['1e3', 1000],
+		['.5', 0.5],
+		['5.', 5],
+	])('converts the text %p to the number %p', (text, expected) => {
+		expect(yearOf(text)).toBe(expected);
+		expect(yearOf(text, 'JSON')).toBe(expected);
+	});
+
+	it.each([
+		[''],
+		['  '],
+		['abc'],
+		['NaN'],
+		['Infinity'],
+		['-Infinity'],
+		['0x10'],
+		['0b1'],
+		['1_000'],
+		['1,000'],
+		['1e999'],
+		[true],
+		[{}],
+		[[1]],
+		[Number.NaN],
+		[Number.POSITIVE_INFINITY],
+	])('rejects %p for a NUMERIC field', (value) => {
+		expect(() => yearOf(value)).toThrow('Document 1: metadata field "year" is declared NUMERIC');
+	});
+
+	it('names the plain-number rule for text that is not a number', () => {
+		expect(() => yearOf('abc')).toThrow(
+			'has value "abc". Use a number or text that holds a plain number, for example 2024 or 12.5.',
+		);
+	});
+
+	it('leaves a numeric string at a TAG field and still rejects a number there', () => {
+		const tag: MetadataField[] = [{ name: 'page', type: 'TAG' }];
+		expect(normalizeDocumentMetadata(docs(1, { page: '4' }), tag)[0].metadata.page).toBe('4');
+		expect(() => normalizeDocumentMetadata(docs(1, { page: 4 }), tag)).toThrow('declared TAG');
+	});
+
+	it('does not change the input documents and keeps unchanged documents as they are', () => {
+		const changed = new Document({ pageContent: 'a', metadata: { year: '2024' } });
+		const same = new Document({ pageContent: 'b', metadata: { year: 2020 } });
+		const input = [changed, same];
+		const result = normalizeDocumentMetadata(input, YEAR);
+		expect(changed.metadata.year).toBe('2024');
+		expect(result[0]).not.toBe(changed);
+		expect(result[0].pageContent).toBe('a');
+		expect(result[0].metadata.year).toBe(2024);
+		expect(result[1]).toBe(same);
+	});
+
+	it('returns the same array when no declared field is NUMERIC', () => {
+		const input = docs(2, { year: '2024' });
+		expect(normalizeDocumentMetadata(input, [{ name: 'page', type: 'TAG' }])).toBe(input);
+		expect(normalizeDocumentMetadata(input, [])).toBe(input);
+	});
+});
+
+describe('insertBatch with NUMERIC text', () => {
+	function written() {
+		const seen: Document[][] = [];
+		const result = fakeDeps({
+			addVectors: jest.fn(async (...args: Parameters<InsertDeps['addVectors']>) => {
+				seen.push(args[4]);
+			}),
+		});
+		return { ...result, seen };
+	}
+
+	it.each([['HASH'], ['JSON']] as const)(
+		'passes numbers to addVectors for declared fields (%s)',
+		async (storageType) => {
+			const { deps, seen } = written();
+			const input = docs(1, { year: '2024' });
+			const config = {
+				...baseConfig,
+				storageType,
+				declaredFields: [{ name: 'year', type: 'NUMERIC' as const }],
+			};
+			await insertBatch(config, embeddings(), input, newInsertState(), deps);
+			expect(seen[0][0].metadata.year).toBe(2024);
+			expect(input[0].metadata.year).toBe('2024');
+		},
+	);
+
+	it('converts for a NUMERIC field that only the existing index defines', async () => {
+		const { deps, seen } = written();
+		(deps.readInfo as jest.Mock).mockResolvedValue(normalizeIndexInfo(HASH_INDEX));
+		await insertBatch(
+			baseConfig,
+			embeddings(),
+			docs(1, { source: 'a', year: ' 2024 ' }),
+			newInsertState(),
+			deps,
+		);
+		expect(seen[0][0].metadata.year).toBe(2024);
+	});
+
+	it('rejects text that is not a number before embedding', async () => {
+		const { deps } = written();
+		const model = embeddings();
+		const config = { ...baseConfig, declaredFields: [{ name: 'year', type: 'NUMERIC' as const }] };
+		await expect(
+			insertBatch(config, model, docs(1, { year: 'abc' }), newInsertState(), deps),
+		).rejects.toThrow('declared NUMERIC');
+		expect(model.embedDocuments).not.toHaveBeenCalled();
 	});
 });
 
