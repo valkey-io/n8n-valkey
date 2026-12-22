@@ -100,9 +100,9 @@ export const RECORDED_HASH_INDEX = {
  * JSON indexes, recorded with GlideFt.info's flat key/value arrays as the
  * servers return them for
  * `FT.CREATE idx ON JSON PREFIX 1 doc: SCHEMA $.content_vector AS content_vector VECTOR HNSW 6 TYPE FLOAT32 DIM 4 DISTANCE_METRIC COSINE $.metadata.tenant AS metadata_tenant TAG $.metadata.year AS metadata_year NUMERIC`
- * (Task 1a, 2026-12-16, from the redis-cli log /tmp/n8n-valkey-1a.log on implap;
- * the flat arrays are rebuilt from that log's key/value lines. The log does not
- * show whether a number is sent as an integer or a string, so integers are used).
+ * (Observed on both servers on 2026-12-16. The flat arrays are rebuilt from
+ * the redis-cli key/value output. That output does not show whether a number
+ * is sent as an integer or a string, so integers are used).
  * valkey-search 1.0.3 (valkey/valkey-bundle:8.1.11) lists the TAG field first
  * and has no user_indexed_memory. valkey-search 1.2.1 (valkey/valkey-bundle:9.1.4)
  * lists the vector field first and adds user_indexed_memory, CASESENSITIVE and
