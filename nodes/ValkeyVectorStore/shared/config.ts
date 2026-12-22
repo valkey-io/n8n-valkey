@@ -180,6 +180,18 @@ export function validateMetadataKey(metadataKey: string): void {
 	}
 }
 
+/** Equal keys would make one field overwrite another in the stored document. */
+function assertDistinctKeys(pairs: Array<[string, string, string, string]>): void {
+	for (const [labelA, valueA, labelB, valueB] of pairs) {
+		if (valueA === valueB) {
+			throw new ValkeyUserError(
+				`${labelA} and ${labelB} must be different: both are "${valueA}".`,
+				'invalid-parameter',
+			);
+		}
+	}
+}
+
 export function readStoreConfig(get: ParamReader): StoreConfig {
 	const indexName = text('Valkey Index', get('valkeyIndex', '')).trim();
 	if (!indexName) throw new ValkeyUserError('Valkey Index is required.', 'invalid-parameter');
@@ -204,6 +216,13 @@ export function readStoreConfig(get: ParamReader): StoreConfig {
 	const idField = text('ID Metadata Field', options.idMetadataField).trim();
 	const metadataKey = nonEmpty('Metadata Key', options.metadataKey, 'metadata');
 	validateMetadataKey(metadataKey);
+	const contentKey = nonEmpty('Content Key', options.contentKey, 'content');
+	const vectorKey = nonEmpty('Embedding Key', options.vectorKey, 'content_vector');
+	assertDistinctKeys([
+		['Content Key', contentKey, 'Embedding Key', vectorKey],
+		['Content Key', contentKey, 'Metadata Key', metadataKey],
+		['Metadata Key', metadataKey, 'Embedding Key', vectorKey],
+	]);
 
 	const keyPrefix = nonEmpty('Key Prefix', options.keyPrefix, '');
 	// Valkey matches key prefixes as plain strings, so the default prefix of an
@@ -220,9 +239,9 @@ export function readStoreConfig(get: ParamReader): StoreConfig {
 	return {
 		indexName,
 		keyPrefix: keyPrefix || `doc:${indexName}:`,
-		contentKey: nonEmpty('Content Key', options.contentKey, 'content'),
+		contentKey,
 		metadataKey,
-		vectorKey: nonEmpty('Embedding Key', options.vectorKey, 'content_vector'),
+		vectorKey,
 		metric,
 		...(idField ? { idField } : {}),
 		...(storageType === 'JSON' ? { storageType } : {}),

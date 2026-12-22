@@ -120,6 +120,33 @@ describe('readStoreConfig', () => {
 		).toBe('metadata');
 	});
 
+	it.each([
+		[{ contentKey: 'same', vectorKey: 'same' }, 'Content Key and Embedding Key', 'same'],
+		[{ contentKey: 'same', metadataKey: 'same' }, 'Content Key and Metadata Key', 'same'],
+		[{ metadataKey: 'same', vectorKey: 'same' }, 'Metadata Key and Embedding Key', 'same'],
+		[{ contentKey: 'metadata' }, 'Content Key and Metadata Key', 'metadata'],
+	])('rejects equal keys %j', (indexOptions, labels, value) => {
+		expect(() => {
+			readStoreConfig(params({ valkeyIndex: 'kb', indexOptions }));
+		}).toThrow(
+			expect.objectContaining({
+				code: 'invalid-parameter',
+				message: `${labels} must be different: both are "${value}".`,
+			}),
+		);
+	});
+
+	it('accepts three distinct custom keys', () => {
+		expect(
+			readStoreConfig(
+				params({
+					valkeyIndex: 'kb',
+					indexOptions: { contentKey: 'text', metadataKey: 'meta', vectorKey: 'vec' },
+				}),
+			),
+		).toMatchObject({ contentKey: 'text', metadataKey: 'meta', vectorKey: 'vec' });
+	});
+
 	it('reads ID Metadata Field, trimmed, and leaves it unset when empty', () => {
 		const read = (idMetadataField: unknown) =>
 			readStoreConfig(params({ valkeyIndex: 'kb', indexOptions: { idMetadataField } })).idField;

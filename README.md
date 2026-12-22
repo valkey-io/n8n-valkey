@@ -96,6 +96,8 @@ These **Index Options** must be the same in every node that uses an index:
 | Distance Metric | Cosine | Cosine, Euclidean (L2) or Inner Product (IP) |
 | ID Metadata Field | empty (random IDs) | Metadata field whose value is each document's ID. See [Document IDs and Update](#document-ids-and-update). |
 
+The Content Key, Metadata Key and Embedding Key must be different from each other.
+
 **Insert Options:**
 
 | Option | Default | Description |
