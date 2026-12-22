@@ -34,4 +34,3 @@ openspec/*
 # ts-review output (see .claude/skills/ts-review)
 **/review/*.review.md
 *.repro.ts
-**/review/*.md
