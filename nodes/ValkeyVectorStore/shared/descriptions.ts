@@ -153,7 +153,7 @@ export const insertFields: INodeProperties[] = [
 				type: 'boolean',
 				default: false,
 				description:
-					"Whether to permanently delete the index and all of its documents before inserting. Documents are found by the key prefix the existing index was built with, or by the Key Prefix option if the index no longer exists. It deletes every key under the index's key prefixes, so use it only on indexes this node created, and not on an index or prefix shared with another workflow. If the insert fails after this, the deleted data is not restored.",
+					"Whether to permanently delete the index and all of its documents before inserting. Documents are found by the key prefix the existing index was built with, or by the Key Prefix option if the index no longer exists. It deletes every key under the index's key prefixes, so use it only on indexes this node created, and not on an index or prefix shared with another workflow. If the insert fails after this, the deleted data is not restored. It runs once each time the node runs, so do not use it inside Loop Over Items: each pass would delete the earlier passes' documents.",
 			},
 			{
 				...ttlOption,
