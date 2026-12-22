@@ -151,8 +151,10 @@ const VectorStoreValkeyBase = createVectorStoreNode<ValkeyStoreHandle>({
 			const get = reader(context, itemIndex);
 			// n8n's Update mode writes through this store, so it needs the update TTL.
 			const config = get('mode', '') === 'update' ? readUpdateConfig(get) : readStoreConfig(get);
+			// Read before opening the client: a failing filter expression must not leave a connection open.
+			const filterRows = readFilterRows(get);
 			const client = await openClient(context);
-			const store = await buildRetrieveStore(client, config, embeddings, readFilterRows(get));
+			const store = await buildRetrieveStore(client, config, embeddings, filterRows);
 			// n8n's retriever checks `instanceof VectorStore` against its own @langchain/core.
 			return toHostVectorStore(store, embeddings);
 		} catch (error) {

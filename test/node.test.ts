@@ -198,6 +198,54 @@ describe('ValkeyVectorStore node', () => {
 		});
 	});
 
+	describe('retrieve mode', () => {
+		const fakeClient = {
+			info: jest.fn(async () => 'cluster_enabled:0\r\n'),
+			close: jest.fn(),
+		};
+
+		/** Minimal ISupplyDataFunctions; `failOn` makes that parameter throw, like an unresolvable expression. */
+		function retrieveContext(failOn?: string) {
+			const nodeInfo = { name: 'Valkey Vector Store', typeVersion: 1.3 };
+			return {
+				getNode: () => nodeInfo,
+				getNodeParameter: (name: string, _i: number, fallback?: unknown) => {
+					if (name === failOn) throw new Error(`cannot resolve ${name}`);
+					if (name === 'mode') return 'retrieve';
+					if (name === 'valkeyIndex') return 'kb';
+					return fallback;
+				},
+				getInputConnectionData: async () => ({}),
+				getCredentials: async () => ({ host: 'localhost', tls: false }),
+				logger: { debug: () => undefined },
+			};
+		}
+
+		beforeEach(() => fakeClient.close.mockClear());
+		afterEach(() => jest.restoreAllMocks());
+
+		it('does not open a client when the metadata filter cannot be read', async () => {
+			const createClient = jest
+				.spyOn(GlideClient, 'createClient')
+				.mockResolvedValue(fakeClient as never);
+			const context = retrieveContext('metadataFilter');
+			await expect(node.supplyData.call(context as never, 0)).rejects.toThrow(
+				'cannot resolve metadataFilter',
+			);
+			expect(createClient).not.toHaveBeenCalled();
+		});
+
+		it('opens a client when the metadata filter can be read', async () => {
+			const createClient = jest
+				.spyOn(GlideClient, 'createClient')
+				.mockResolvedValue(fakeClient as never);
+			jest.spyOn(GlideFt, 'info').mockResolvedValue(HASH_INDEX as never);
+			const context = retrieveContext();
+			await node.supplyData.call(context as never, 0);
+			expect(createClient).toHaveBeenCalledTimes(1);
+		});
+	});
+
 	describe('valkeyApiConnectionTest', () => {
 		const connectionTest = node.methods!.credentialTest!.valkeyApiConnectionTest;
 		const credential = (data: Record<string, unknown>) =>
