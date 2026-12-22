@@ -72,10 +72,11 @@ When you report a bug, include:
 Git hooks are managed by [Husky](https://typicode.github.io/husky/) and installed
 automatically when you run `npm install`:
 
-- **`pre-commit`** runs `npm run lint`, `npm run format:check`, `npm run test:unit`,
-  and `npm run test:int`. The integration tests need a running Valkey instance; set
-  `VALKEY_HOST` / `VALKEY_PORT` to point at it, or skip the hook for a single commit
-  with `git commit --no-verify`.
+- **`pre-commit`** runs `npm run lint`, `npm run format:check` and
+  `npm run test:unit`. The integration and end-to-end tests run in CI only. Run
+  `npm run test:int` yourself against a Valkey instance if you change code that
+  talks to the server. To skip the hook for a single commit, use
+  `git commit --no-verify`.
 - **`commit-msg`** adds the DCO `Signed-off-by` trailer when it is missing, then
   checks the message against [Conventional Commits](https://www.conventionalcommits.org/)
   with commitlint.
