@@ -83,20 +83,38 @@ describe('parseJsonSearchResults', () => {
 						['vector_score', '0'],
 					],
 				},
+			]),
+			config,
+		);
+		expect(results.map(([d]) => [d.pageContent, d.metadata])).toEqual([['', {}]]);
+	});
+
+	it('skips a hit whose document is missing, not valid JSON or not an object', () => {
+		const bad = (key: string, doc: string) => ({
+			key,
+			fields: [
+				['$', doc],
+				['vector_score', '0'],
+			] as [string, string][],
+		});
+		const results = parseJsonSearchResults(
+			reply([
+				bad('doc:1', 'not json'),
+				bad('doc:2', '[1]'),
+				bad('doc:3', '5'),
+				bad('doc:4', 'null'),
+				{ key: 'doc:5', fields: [['vector_score', '0']] },
 				{
-					key: 'doc:b',
+					key: 'doc:ok',
 					fields: [
-						['$', 'not json'],
+						['$', '{"content":"x"}'],
 						['vector_score', '0'],
 					],
 				},
 			]),
 			config,
 		);
-		expect(results.map(([d]) => [d.pageContent, d.metadata])).toEqual([
-			['', {}],
-			['', {}],
-		]);
+		expect(results.map(([d]) => d.id)).toEqual(['ok']);
 	});
 
 	it('keeps a key without the prefix and skips a hit without a score', () => {

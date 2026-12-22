@@ -42,7 +42,8 @@ export function jsonReturnFields() {
  * Parses an FT.SEARCH reply for a JSON index into document and distance
  * pairs, nearest first. The reply has the whole document as JSON text under
  * the field `$` and `vector_score` for the distance. Documents without a
- * score are skipped. The sort is stable, so equal scores keep the
+ * score, or whose `$` is missing, not valid JSON or not a JSON object, are
+ * skipped. The sort is stable, so equal scores keep the
  * order the server returned them in.
  */
 export function parseJsonSearchResults(
@@ -61,15 +62,14 @@ export function parseJsonSearchResults(
 			}
 		}
 		if (fields[SCORE_FIELD] === undefined) continue;
-		let stored: Record<string, unknown> = {};
+		let parsed: unknown;
 		try {
-			const parsed: unknown = JSON.parse(asText(fields[DOCUMENT_PATH]));
-			if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-				stored = parsed as Record<string, unknown>;
-			}
+			parsed = JSON.parse(asText(fields[DOCUMENT_PATH]));
 		} catch {
-			stored = {};
+			continue;
 		}
+		if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+		const stored = parsed as Record<string, unknown>;
 		const rawMetadata = stored[config.metadataKey];
 		const metadata =
 			rawMetadata && typeof rawMetadata === 'object' && !Array.isArray(rawMetadata)
