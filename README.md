@@ -137,7 +137,7 @@ Get Many and the retrieve modes return the closest documents first, with both st
 
 Every document's metadata is stored and returned with results. To **filter** on a field, declare it in **Metadata Fields to Index** on the Insert node before the index is created:
 
-- **TAG**: exact match on strings or arrays of strings, for example `source`, `tenant`. Every element of an array must be a string; an insert whose TAG value is a number, a boolean, an object, or an array containing any of these fails.
+- **TAG**: exact match on strings or arrays of strings, ignoring letter case, for example `source`, `tenant`. Every element of an array must be a string; an insert whose TAG value is a number, a boolean, an object, or an array containing any of these fails. TAG fields that the node creates are case-insensitive, so `Acme` and `acme` match each other. An index created with `CASESENSITIVE` keeps that setting.
 - **NUMERIC**: number ranges, for example `year`, `page`.
 
 Only top-level metadata keys can be indexed. To filter on a nested value, copy it to a top-level key before inserting, for example `tenant` set to `{{ $json.customer.tenant }}` in the Default Data Loader's metadata.
@@ -151,7 +151,7 @@ In the retrieve modes, **Metadata Filter** lists the index's TAG and NUMERIC fie
 | TAG | Is, Is Any Of (comma-separated values) |
 | NUMERIC | Equals, Greater Than or Equal, Less Than or Equal, Between (inclusive) |
 
-Conditions are combined with AND. Values accept expressions, for example `{{ $json.customerId }}`. In **Retrieve as Tool** mode the filter comes only from the node configuration; the agent cannot change it, which makes it suitable for tenant isolation.
+Conditions are combined with AND. Values accept expressions, for example `{{ $json.customerId }}`. In **Retrieve as Tool** mode the filter comes only from the node configuration; the agent cannot change it, which makes it suitable for tenant isolation when tenant values differ by more than letter case. TAG matching on node-created fields ignores case, so use lowercase or normalized IDs. You can also create the index yourself with `TAG CASESENSITIVE`. The node keeps that setting.
 
 A TAG filter value cannot contain the field's separator, which is `,` unless the index defines another. Valkey stores such a value as several tags, so the value cannot match; the node stops with an error instead. To match any of several tags, use **Is Any Of**.
 
