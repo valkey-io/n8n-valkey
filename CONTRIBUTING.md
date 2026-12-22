@@ -77,8 +77,8 @@ automatically when you run `npm install`:
   `npm run test:int` yourself against a Valkey instance if you change code that
   talks to the server. To skip the hook for a single commit, use
   `git commit --no-verify`.
-- **`commit-msg`** adds the DCO `Signed-off-by` trailer when it is missing, then
-  checks the message against [Conventional Commits](https://www.conventionalcommits.org/)
+- **`commit-msg`** adds the DCO `Signed-off-by` trailer for the committer (the
+  identity `git commit -s` uses) when it is missing, then checks the message against [Conventional Commits](https://www.conventionalcommits.org/)
   with commitlint.
 
 ## Developer Certificate of Origin (DCO)
@@ -90,7 +90,7 @@ Signed-off-by: Your Name <your.email@example.com>
 ```
 
 Use `git commit -s` (or `--signoff`) to add this automatically. The `commit-msg` hook
-also adds it when it is missing. PRs that fail the DCO check will not be merged.
+also adds it, for the committer, when it is missing. PRs that fail the DCO check will not be merged.
 
 ## Dependencies
 
