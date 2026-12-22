@@ -182,6 +182,7 @@ To use your own IDs, add the ID to each document's metadata in the Document Load
 - **Options > Metadata** sets the updated document's metadata as name/value pairs, for example `tenant` = `{{ $json.tenant }}`. n8n also adds its own `source` and `blobType` fields.
 - The document is replaced whole: metadata fields you don't list are removed, including fields used in metadata filters. To keep a field, list it, for example with its value from a Get Many result: `{{ $('Get Many').item.json.document.metadata.tenant }}`.
 - If no document has that ID, the update creates one under it, so check the ID: a typo adds a new document instead of failing. The index itself must already exist.
+- The Update ID can be text or a number. A number is used as text: `123` is the same ID as `"123"`.
 - With ID Metadata Field set, a missing ID field is filled in with the Update ID, and a different value stops the update.
 - **TTL (Seconds)** under **Options** in Update mode sets the updated document's expiry. Its previous expiry is not kept, so leave it at 0 for no expiry, or set the same value as on insert.
 - Update needs the document's ID. Without ID Metadata Field, the random ID is not in the Get Many output, so set ID Metadata Field before you insert if you plan to update documents.
@@ -195,7 +196,7 @@ The node stops with an error instead of returning partial or empty results when 
 - A filter names a field that is not indexed, uses an operator for the wrong type, or has a non-numeric NUMERIC value.
 - A document's metadata does not match a declared field type. With Storage Type JSON, this includes a TAG field that has an array value.
 - With ID Metadata Field set: a document's ID is missing, empty or repeated in one run.
-- Update: the ID is empty, or the ID field in the new metadata differs from it. Content is empty or not text, or an Options > Metadata field has no name, surrounding spaces, or appears twice.
+- Update: the ID is empty or is not text or a number, or the ID field in the new metadata differs from it. Content is empty or not text, or an Options > Metadata field has no name, surrounding spaces, or appears twice.
 - The Document Loader produced no documents.
 - An insert failed partway; the error says how many documents were already written, and whether the index had been cleared.
 - Server errors (timeouts, authentication, ACL permissions) are shown as the server reported them. A user without `INFO` fails when it connects.

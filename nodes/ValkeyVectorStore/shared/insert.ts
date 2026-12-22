@@ -156,8 +156,11 @@ function batchIds(documents: Document[], config: InsertConfig, state: InsertStat
 	});
 }
 
-function describe(value: unknown): string {
-	return typeof value === 'string' ? `"${value}"` : `${JSON.stringify(value)} (${typeof value})`;
+export function describe(value: unknown): string {
+	if (typeof value === 'string') return `"${value}"`;
+	// JSON.stringify throws for a bigint.
+	const text = typeof value === 'bigint' ? value.toString() : JSON.stringify(value);
+	return `${text} (${typeof value})`;
 }
 
 /** Text that holds a plain decimal number: no hex, no separators, no NaN or Infinity. */

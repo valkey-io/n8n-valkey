@@ -9,6 +9,7 @@ import type { MetadataFilter } from './filters';
 import { assertDimension, assertFiniteVectors } from './indexSchema';
 import type { DistanceMetric, MetadataField, StorageType } from './indexSchema';
 import {
+	describe,
 	readDocumentId,
 	stripKeyPrefix,
 	normalizeDocumentMetadata,
@@ -34,6 +35,30 @@ export interface N8nValkeyVectorStoreOptions {
 	metric?: DistanceMetric;
 	/** Client owned by this store; closed by closeClient(). */
 	client: ValkeyClient;
+}
+
+/**
+ * Update IDs as text. A missing or blank ID is an error. A finite number is used
+ * as text (123 is the same ID as "123"). Strings are not trimmed. Any other type
+ * is an error, the same rules as the ID Metadata Field.
+ */
+export function normalizeUpdateIds(ids: unknown[] | undefined): string[] {
+	if (!ids?.length) {
+		throw new ValkeyUserError('Update needs the ID of the document to write.', 'invalid-id');
+	}
+	return ids.map((id) => {
+		if (typeof id === 'string') {
+			if (id.trim() === '') {
+				throw new ValkeyUserError('Update needs the ID of the document to write.', 'invalid-id');
+			}
+			return id;
+		}
+		if (typeof id === 'number' && Number.isFinite(id)) return String(id);
+		throw new ValkeyUserError(
+			`Update ID must be a non-empty string or number, got ${describe(id)}.`,
+			'invalid-id',
+		);
+	});
 }
 
 /**
@@ -65,21 +90,32 @@ export class N8nValkeyVectorStore extends ValkeyVectorStore {
 	 * embedding, so a rejected update costs no embeddings call and writes nothing.
 	 */
 	async addDocuments(documents: Document[], options?: ValkeyAddOptions): Promise<string[]> {
-		const docs = this.options.updateMode ? this.checkUpdate(documents, options?.ids) : documents;
+		let docs = documents;
+		let addOptions = options;
+		if (this.options.updateMode) {
+			const checked = this.checkUpdate(documents, options?.ids);
+			docs = checked.docs;
+			// The library and the JSON write need text IDs; a number was turned into text.
+			addOptions = { ...options, ids: checked.ids };
+		}
 		const normalized = normalizeDocumentMetadata(
 			docs,
 			this.options.metadataFields ?? [],
 			this.options.storageType,
 		);
-		return await super.addDocuments(normalized, options);
+		return await super.addDocuments(normalized, addOptions);
 	}
 
 	/** Update checks: every document needs an ID, and the ID Metadata Field follows it. */
-	private checkUpdate(documents: Document[], ids: string[] | undefined): Document[] {
-		if (!ids?.length || ids.some((id) => typeof id !== 'string' || id.trim() === '')) {
-			throw new ValkeyUserError('Update needs the ID of the document to write.', 'invalid-id');
-		}
-		return documents.map((doc, index) => this.withIdField(doc, ids[index], index + 1));
+	private checkUpdate(
+		documents: Document[],
+		rawIds: unknown[] | undefined,
+	): { docs: Document[]; ids: string[] } {
+		const ids = normalizeUpdateIds(rawIds);
+		return {
+			docs: documents.map((doc, index) => this.withIdField(doc, ids[index], index + 1)),
+			ids,
+		};
 	}
 
 	/** Fills a missing ID Metadata Field with the Update ID, and rejects a different one. */

@@ -112,6 +112,32 @@ describe('buildRetrieveStore', () => {
 		}
 	});
 
+	it('Update mode with Storage Type JSON writes a numeric Update ID as text', async () => {
+		const c = { close: jest.fn(), exec: jest.fn(async () => []) };
+		const store = await buildRetrieveStore(
+			c as never,
+			{ ...config, keyPrefix: 'doc:', storageType: 'JSON', updateMode: true },
+			embeddings,
+			[],
+			async () => normalizeIndexInfo(RECORDED_JSON_INDEX_1_2),
+		);
+		jest.spyOn(store, 'checkIndexExists').mockResolvedValue(true);
+		embeddings.embedDocuments.mockResolvedValue([[0.1, 0.2, 0.3, 0.4]]);
+		const custom = jest.spyOn(Batch.prototype, 'customCommand');
+		try {
+			await expect(
+				store.addDocuments([new Document({ pageContent: 'new', metadata: {} })], {
+					ids: [123 as never],
+				}),
+			).resolves.toEqual(['123']);
+			const args = custom.mock.calls[0][0] as string[];
+			expect(args.slice(0, 3)).toEqual(['JSON.SET', 'doc:123', '$']);
+		} finally {
+			custom.mockRestore();
+			embeddings.embedDocuments.mockReset();
+		}
+	});
+
 	it('Update mode with Storage Type JSON rejects a TAG array', async () => {
 		const store = await buildRetrieveStore(
 			{ close: jest.fn(), exec: jest.fn() } as never,
@@ -427,6 +453,52 @@ describe('N8nValkeyVectorStore', () => {
 				expect(write).not.toHaveBeenCalled();
 			},
 		);
+
+		it.each([
+			[123, '123'],
+			[0, '0'],
+			[-5, '-5'],
+			[1.5, '1.5'],
+		])('uses the numeric Update ID %p as the text %p', async (id, text) => {
+			const { store, write } = await updateStore();
+			await store.addDocuments([doc({})], { ids: [id as never] });
+			expect(write).toHaveBeenCalledWith([expect.anything()], { ids: [text] });
+		});
+
+		it.each([[NaN], [Infinity], [-Infinity], [{}], [true], [null], [BigInt(10)]])(
+			'rejects the Update ID %p with a type message, before embedding',
+			async (id) => {
+				const { store, write } = await updateStore();
+				const rejected = store.addDocuments([doc({})], { ids: [id as never] });
+				await expect(rejected).rejects.toThrow(expect.objectContaining({ code: 'invalid-id' }));
+				await expect(rejected).rejects.toThrow(
+					'Update ID must be a non-empty string or number, got',
+				);
+				expect(embeddings.embedDocuments).not.toHaveBeenCalled();
+				expect(write).not.toHaveBeenCalled();
+			},
+		);
+
+		it('accepts a numeric Update ID with the same number in the ID Metadata Field', async () => {
+			const { store, write } = await updateStore('doc_key');
+			await store.addDocuments([doc({ doc_key: 123 })], { ids: [123 as never] });
+			expect(write).toHaveBeenCalledWith([expect.anything()], { ids: ['123'] });
+		});
+
+		it('fills a missing ID Metadata Field with the numeric Update ID as text', async () => {
+			const { store, write } = await updateStore('doc_key');
+			await store.addDocuments([doc({ topic: 'billing' })], { ids: [123 as never] });
+			const [[written]] = write.mock.calls[0] as [Array<{ metadata: unknown }>];
+			expect(written.metadata).toEqual({ topic: 'billing', doc_key: '123' });
+		});
+
+		it('rejects a numeric Update ID that differs from the ID Metadata Field', async () => {
+			const { store, write } = await updateStore('doc_key');
+			await expect(
+				store.addDocuments([doc({ doc_key: 124 })], { ids: [123 as never] }),
+			).rejects.toThrow('Update ID "123" does not match metadata field "doc_key" ("124")');
+			expect(write).not.toHaveBeenCalled();
+		});
 
 		it('fills a missing ID Metadata Field with the Update ID', async () => {
 			const { store, write } = await updateStore('doc_key');
