@@ -9,6 +9,7 @@ import { parseCredentials } from '../nodes/ValkeyVectorStore/shared/config';
 import {
 	CLUSTER_MODE_ERROR,
 	STANDALONE_MODE_ERROR,
+	ValkeyUserError,
 } from '../nodes/ValkeyVectorStore/shared/errors';
 
 function fakeClient(infoReply: string | Error) {
@@ -132,5 +133,80 @@ describe('createValkeyClient', () => {
 		const result = await createValkeyClient(clusterCreds, async () => client as never);
 		expect(result).toBe(client);
 		expect(client.close).not.toHaveBeenCalled();
+	});
+
+	describe('failed cluster connect', () => {
+		const clusterCreds = parseCredentials({ host: 'h', cluster: true });
+		const standaloneCreds = parseCredentials({ host: 'h' });
+
+		/** Factory that fails for cluster credentials and serves `probe` otherwise. */
+		function factory(clusterError: Error, probe: Error | ReturnType<typeof fakeClient>) {
+			return jest.fn(async (creds: { cluster: boolean }) => {
+				if (creds.cluster) throw clusterError;
+				if (probe instanceof Error) throw probe;
+				return probe as never;
+			});
+		}
+
+		it.each(['Connection error: Cluster(No topology views found- ResponseError)', 'Timeout'])(
+			'maps "%s" to the standalone error when the probe confirms',
+			async (message) => {
+				const original = new Error(message);
+				const probe = fakeClient('cluster_enabled:0\r\n');
+				const error = await createValkeyClient(clusterCreds, factory(original, probe)).catch(
+					(e) => e,
+				);
+				expect(error).toBeInstanceOf(ValkeyUserError);
+				expect(error.code).toBe('cluster-mode');
+				expect(error.message).toBe(STANDALONE_MODE_ERROR);
+				expect(error.cause).toBe(original);
+				expect(probe.close).toHaveBeenCalledTimes(1);
+			},
+		);
+
+		it('rethrows the original error when the probe cannot connect', async () => {
+			const original = new Error('Timeout');
+			await expect(
+				createValkeyClient(clusterCreds, factory(original, new Error('probe failed'))),
+			).rejects.toBe(original);
+		});
+
+		it('rethrows the original error when the probe reports a cluster', async () => {
+			const original = new Error('Timeout');
+			const probe = fakeClient('cluster_enabled:1\r\n');
+			await expect(createValkeyClient(clusterCreds, factory(original, probe))).rejects.toBe(
+				original,
+			);
+			expect(probe.close).toHaveBeenCalledTimes(1);
+		});
+
+		it('rethrows the original error when the probe INFO fails', async () => {
+			const original = new Error('Timeout');
+			const probe = fakeClient(new Error('NOPERM this user has no permissions'));
+			await expect(createValkeyClient(clusterCreds, factory(original, probe))).rejects.toBe(
+				original,
+			);
+			expect(probe.close).toHaveBeenCalledTimes(1);
+		});
+
+		it.each([
+			'Password authentication failed',
+			'getaddrinfo ENOTFOUND h',
+			'connect ECONNREFUSED 127.0.0.1:6379',
+		])('passes "%s" through without a probe', async (message) => {
+			const original = new Error(message);
+			const connect = factory(original, fakeClient('cluster_enabled:0\r\n'));
+			await expect(createValkeyClient(clusterCreds, connect)).rejects.toBe(original);
+			expect(connect).toHaveBeenCalledTimes(1);
+		});
+
+		it('does not probe a standalone credential', async () => {
+			const original = new Error('Timeout');
+			const connect = jest.fn(async () => {
+				throw original;
+			});
+			await expect(createValkeyClient(standaloneCreds, connect)).rejects.toBe(original);
+			expect(connect).toHaveBeenCalledTimes(1);
+		});
 	});
 });

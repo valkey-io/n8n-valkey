@@ -5,6 +5,7 @@
 - The **Valkey Vector Store** node: Insert Documents, Get Many, Retrieve as Vector Store and Retrieve as Tool. Documents are stored as Valkey hashes (the default) or as JSON documents (option **Storage Type**, needs the valkey-json module), without TEXT fields.
 - The **Valkey API** credential (host, port, username, password, TLS, Cluster Mode, database number) with a connection test.
 - Standalone and cluster-mode servers: enable **Cluster Mode** in the credential to connect with a cluster client.
+- A Cluster Mode credential used against a standalone server gives a clear error instead of a raw connection error.
 - Metadata fields indexed as TAG or NUMERIC, with a Metadata Filter in the retrieve modes.
 - Text that is a plain number (such as `2024`) in a NUMERIC metadata field is stored as a number on Insert and Update; other text is rejected.
 - Delete Index and Documents option that drops the index and deletes its documents before inserting.

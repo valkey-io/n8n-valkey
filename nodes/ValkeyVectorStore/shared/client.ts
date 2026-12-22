@@ -39,14 +39,23 @@ export function isClusterEnabled(infoReply: string): boolean {
 /**
  * Connects to a Valkey server with the client the credential selects, and
  * rejects a topology mismatch: a standalone credential pointed at a cluster,
- * or a cluster credential pointed at a standalone server. The caller owns the
- * returned client and must close it.
+ * or a cluster credential pointed at a standalone server. The standalone
+ * mismatch is reported in two places: when the cluster client connects but
+ * INFO says standalone, and when the cluster client cannot connect at all (see
+ * `probeStandalone`). The caller owns the returned client and must close it.
  */
 export async function createValkeyClient(
 	credentials: ValkeyCredentials,
 	connect: ClientFactory = connectGlide,
 ): Promise<ValkeyClient> {
-	const client = await connect(credentials);
+	let client: ValkeyClient;
+	try {
+		client = await connect(credentials);
+	} catch (error) {
+		if (credentials.cluster && isClusterConnectFailure(error))
+			await probeStandalone(credentials, connect, error as Error);
+		throw error;
+	}
 	try {
 		const info = await client.info([InfoOptions.Cluster]);
 		const serverIsCluster = isClusterEnabled(infoText(info));
@@ -58,6 +67,48 @@ export async function createValkeyClient(
 	} catch (error) {
 		client.close();
 		throw error;
+	}
+}
+
+/**
+ * True for the errors Glide raises when a cluster client meets a standalone
+ * server: "No topology views found" (Valkey 8.1) or a bare "Timeout" (9.1).
+ * "Timeout" also occurs for real network faults, so callers must confirm.
+ */
+function isClusterConnectFailure(error: unknown): boolean {
+	return error instanceof Error && /No topology views found|Timeout/i.test(error.message);
+}
+
+/**
+ * Confirms a failed cluster connect by connecting to the same server as
+ * standalone. Throws the standalone-mode error only when that server reports
+ * cluster_enabled:0. In every other case it returns, and the caller rethrows
+ * the original error, so the probe's own errors never reach the user.
+ */
+async function probeStandalone(
+	credentials: ValkeyCredentials,
+	connect: ClientFactory,
+	original: Error,
+): Promise<void> {
+	let probe: ValkeyClient;
+	try {
+		probe = await connect({ ...credentials, cluster: false });
+	} catch {
+		return;
+	}
+	let standalone = false;
+	try {
+		const info = await probe.info([InfoOptions.Cluster]);
+		standalone = !isClusterEnabled(infoText(info));
+	} catch {
+		return;
+	} finally {
+		probe.close();
+	}
+	if (standalone) {
+		const mismatch = new ValkeyUserError(STANDALONE_MODE_ERROR, 'cluster-mode');
+		mismatch.cause = original;
+		throw mismatch;
 	}
 }
 

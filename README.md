@@ -199,6 +199,7 @@ The node stops with an error instead of returning partial or empty results when 
 - Update: the ID is empty or is not text or a number, or the ID field in the new metadata differs from it. Content is empty or not text, or an Options > Metadata field has no name, surrounding spaces, or appears twice.
 - The Document Loader produced no documents.
 - An insert failed partway; the error says how many documents were already written, and whether the index had been cleared.
+- Cluster Mode does not match the server. The node tells you when the credential has Cluster Mode on but the server is standalone, or the reverse.
 - Server errors (timeouts, authentication, ACL permissions) are shown as the server reported them. A user without `INFO` fails when it connects.
 
 ## Setup: self-hosted Valkey
