@@ -29,7 +29,7 @@ import {
 	sharedFields,
 	updateFields,
 } from './shared/descriptions';
-import { NO_DOCUMENTS_ERROR, ValkeyUserError, messageOf, missingIndexError } from './shared/errors';
+import { NO_DOCUMENTS_ERROR, messageOf, missingIndexError } from './shared/errors';
 import { toHostVectorStore } from './shared/hostVectorStore';
 import type { ValkeyStoreHandle } from './shared/hostVectorStore';
 import { metadataFields, readIndexInfo } from './shared/indexSchema';
@@ -49,9 +49,6 @@ function reader(context: NodeContext, itemIndex: number): ParamReader {
 /** Converts every error into a NodeOperationError, keeping the original message and cause. */
 function toNodeError(context: NodeContext, error: unknown, itemIndex?: number): never {
 	if (error instanceof NodeOperationError) throw error;
-	if (error instanceof ValkeyUserError) {
-		throw new NodeOperationError(context.getNode(), error.message, { itemIndex });
-	}
 	throw new NodeOperationError(
 		context.getNode(),
 		error instanceof Error ? error : new Error(messageOf(error)),

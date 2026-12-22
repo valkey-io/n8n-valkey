@@ -4,8 +4,14 @@ import { NodeOperationError } from 'n8n-workflow';
 import type { INodePropertyCollection } from 'n8n-workflow';
 
 import { ValkeyVectorStore } from '../nodes/ValkeyVectorStore/ValkeyVectorStore.node';
-import { NO_DOCUMENTS_ERROR } from '../nodes/ValkeyVectorStore/shared/errors';
+import { NO_DOCUMENTS_ERROR, ValkeyUserError } from '../nodes/ValkeyVectorStore/shared/errors';
+import * as insertModule from '../nodes/ValkeyVectorStore/shared/insert';
 import { HASH_INDEX } from './fixtures/ftInfo';
+
+jest.mock('../nodes/ValkeyVectorStore/shared/insert', () => {
+	const actual = jest.requireActual('../nodes/ValkeyVectorStore/shared/insert');
+	return { ...actual, insertBatch: jest.fn(actual.insertBatch) };
+});
 
 /** Minimal IExecuteFunctions for the factory's insert path with no input items. */
 function insertContext(items: unknown[] = []) {
@@ -288,5 +294,28 @@ describe('ValkeyVectorStore node', () => {
 		const context = insertContext([]);
 		await expect(node.execute.call(context as never)).rejects.toThrow(NodeOperationError);
 		await expect(node.execute.call(context as never)).rejects.toThrow(NO_DOCUMENTS_ERROR);
+	});
+
+	it('keeps the cause chain of a ValkeyUserError that an insert throws', async () => {
+		const root = new Error('socket timeout');
+		const userError = new ValkeyUserError('Clear failed', 'clear-index-failed');
+		userError.cause = root;
+		jest.mocked(insertModule.insertBatch).mockRejectedValueOnce(userError);
+		const base = insertContext([{ json: {} }]);
+		const context = {
+			...base,
+			getNodeParameter: (name: string, i: number, fallback?: unknown) =>
+				name === 'valkeyIndex' ? 'idx' : base.getNodeParameter(name, i, fallback),
+			getInputConnectionData: async (type: string) =>
+				type === 'ai_document' ? [{ pageContent: 'text', metadata: {} }] : {},
+		};
+
+		const thrown = await node.execute.call(context as never).catch((e: unknown) => e);
+
+		expect(thrown).toBeInstanceOf(NodeOperationError);
+		expect((thrown as NodeOperationError).message).toBe('Clear failed');
+		expect((thrown as NodeOperationError).context).toMatchObject({ itemIndex: 0 });
+		expect((thrown as NodeOperationError).cause).toBe(userError);
+		expect(userError.cause).toBe(root);
 	});
 });
