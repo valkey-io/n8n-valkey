@@ -166,7 +166,7 @@ A TAG filter value cannot contain the field's separator, which is `,` unless the
 
 ## Document IDs and Update
 
-By default each document gets a random ID, so inserting the same content twice stores it twice. Search results (Get Many, and the retrieve modes) return the stored metadata only; a random ID is not included. To update documents by ID, set **ID Metadata Field** so the ID is part of the stored metadata, for example `{{ $json.document.metadata.doc_key }}`. Insert's output does not include random IDs, because n8n builds it before the IDs are created.
+By default each document gets a random ID, so inserting the same content twice stores it twice. Get Many returns the stored metadata only; a random ID is not included. Retrieve as Tool returns each document with its `id` when **Include Metadata** is on. To update documents by ID, set **ID Metadata Field** so the ID is part of the stored metadata, for example `{{ $json.document.metadata.doc_key }}`. Insert's output does not include random IDs, because n8n builds it before the IDs are created.
 
 To use your own IDs, add the ID to each document's metadata in the Document Loader, for example `doc_key` = `{{ $json.faq_number }}`, and set **ID Metadata Field** in Index Options to `doc_key`. Then:
 
