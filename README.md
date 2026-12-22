@@ -65,12 +65,16 @@ Create a **Valkey API** credential:
 | Cluster Mode | off | Turn on to connect to a cluster-mode server. Database Number is ignored, because a cluster has no logical databases. |
 | Host | | Required. For a cluster, use any node or the configuration endpoint. |
 | Port | 6379 | |
-| Username | | ACL user. Empty uses the default user. |
+| Username | | ACL user. Empty uses the default user. See [ACL user permissions](#acl-user-permissions). |
 | Password | | Stored as a secret |
 | SSL/TLS | on | Required when the server has in-transit encryption enabled. Turn it off for a local server without TLS, for example the self-hosted Docker example. |
 | Database Number | 0 | Logical database to select. Hidden and ignored when Cluster Mode is on. |
 
 **Test connection** connects with these settings, runs `PING`, and shows the server's error if it fails. It times out after a few seconds rather than hanging, for example when the server needs TLS and TLS is off.
+
+### ACL user permissions
+
+The node runs `INFO` when it connects, to check the cluster mode. `INFO` is in the `@dangerous` ACL category. A user with `-@dangerous` must be allowed it, for example with `+info`. The user also needs the commands for the operations you use: the `FT.*` search commands (`FT.CREATE`, `FT.INFO`, `FT.SEARCH`, `FT.DROPINDEX`), the key write commands (`HSET`, and `JSON.SET` with Storage Type JSON), `DEL`, and `SCAN` with `UNLINK` for Delete Index and Documents. The credential test uses `PING`, and in cluster mode, creating an index also uses `CLUSTER NODES`.
 
 ## Operation modes
 
@@ -192,7 +196,7 @@ The node stops with an error instead of returning partial or empty results when 
 - Update: the ID is empty, or the ID field in the new metadata differs from it. Content is empty or not text, or an Options > Metadata field has no name, surrounding spaces, or appears twice.
 - The Document Loader produced no documents.
 - An insert failed partway; the error says how many documents were already written, and whether the index had been cleared.
-- Server errors (timeouts, authentication, ACL permissions) are shown as the server reported them.
+- Server errors (timeouts, authentication, ACL permissions) are shown as the server reported them. A user without `INFO` fails when it connects.
 
 ## Setup: self-hosted Valkey
 
