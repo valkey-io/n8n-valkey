@@ -366,6 +366,55 @@ describe('N8nValkeyVectorStore', () => {
 				expect(exec).not.toHaveBeenCalled();
 			});
 
+			describe('with the real checkIndexExists', () => {
+				it('fails with index-not-found when FT.INFO says the index is missing', async () => {
+					const { store, exec } = await updateStore();
+					jest.spyOn(GlideFt, 'info').mockRejectedValue(new Error('Index with name kb not found'));
+					const ftCreate = jest.spyOn(GlideFt, 'create');
+					await expect(store.addVectors(vectors, [doc({})], { ids: ['faq-1'] })).rejects.toThrow(
+						expect.objectContaining({ code: 'index-not-found' }),
+					);
+					expect(ftCreate).not.toHaveBeenCalled();
+					expect(exec).not.toHaveBeenCalled();
+				});
+
+				it('rethrows a timeout instead of reporting a missing index', async () => {
+					const { store, exec } = await updateStore();
+					jest.spyOn(GlideFt, 'info').mockRejectedValue(new Error('timeout'));
+					const ftCreate = jest.spyOn(GlideFt, 'create');
+					const write = store.addVectors(vectors, [doc({})], { ids: ['faq-1'] });
+					await expect(write).rejects.toThrow('timeout');
+					await expect(write).rejects.not.toThrow(
+						expect.objectContaining({ code: 'index-not-found' }),
+					);
+					expect(ftCreate).not.toHaveBeenCalled();
+					expect(exec).not.toHaveBeenCalled();
+				});
+
+				it('reports a missing search module', async () => {
+					const { store } = await updateStore();
+					jest.spyOn(GlideFt, 'info').mockRejectedValue(new Error('unknown command FT.INFO'));
+					await expect(store.addVectors(vectors, [doc({})], { ids: ['faq-1'] })).rejects.toThrow(
+						expect.objectContaining({ code: 'search-module-missing' }),
+					);
+				});
+
+				it('returns true when FT.INFO succeeds (HASH and JSON)', async () => {
+					const { store } = await updateStore();
+					jest.spyOn(GlideFt, 'info').mockResolvedValue(HASH_INDEX as never);
+					await expect(store.checkIndexExists()).resolves.toBe(true);
+					const json = await buildRetrieveStore(
+						{ close: jest.fn(), exec: jest.fn(async () => []) } as never,
+						{ ...config, keyPrefix: 'doc:', storageType: 'JSON', updateMode: true },
+						embeddings,
+						[],
+						async () => normalizeIndexInfo(RECORDED_JSON_INDEX_1_2),
+					);
+					jest.spyOn(GlideFt, 'info').mockResolvedValue(RECORDED_JSON_INDEX_1_2 as never);
+					await expect(json.checkIndexExists()).resolves.toBe(true);
+				});
+			});
+
 			it('writes when the index still exists', async () => {
 				const { store, exec } = await updateStore();
 				jest.spyOn(store, 'checkIndexExists').mockResolvedValue(true);

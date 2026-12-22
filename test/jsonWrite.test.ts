@@ -139,10 +139,25 @@ describe('addJsonVectors', () => {
 
 	it('fails with a clear error when the server has no search module', async () => {
 		jest.spyOn(GlideFt, 'info').mockRejectedValue(new Error('unknown command FT.INFO'));
-		await expect(
-			addJsonVectors(standalone() as never, config, [[1]], [doc('x')], undefined, []),
-		).rejects.toThrow('Failed to run FT.INFO command');
+		const create = jest.spyOn(GlideFt, 'create');
+		const write = addJsonVectors(standalone() as never, config, [[1]], [doc('x')], undefined, []);
+		await expect(write).rejects.toThrow(expect.objectContaining({ code: 'search-module-missing' }));
+		expect(create).not.toHaveBeenCalled();
 	});
+
+	it.each(['timeout', 'NOAUTH Authentication required', 'NOPERM no permissions'])(
+		'rethrows an FT.INFO error that is not "index missing" (%s) and writes nothing',
+		async (message) => {
+			jest.spyOn(GlideFt, 'info').mockRejectedValue(new Error(message));
+			const create = jest.spyOn(GlideFt, 'create');
+			const client = standalone();
+			await expect(
+				addJsonVectors(client as never, config, [[1]], [doc('x')], undefined, []),
+			).rejects.toThrow(message);
+			expect(create).not.toHaveBeenCalled();
+			expect(client.exec).not.toHaveBeenCalled();
+		},
+	);
 
 	it('passes the index-exists error of a concurrent FT.CREATE to the caller', async () => {
 		jest.spyOn(GlideFt, 'info').mockRejectedValue(new Error('not found'));

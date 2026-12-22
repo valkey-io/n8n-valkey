@@ -6,7 +6,7 @@ import type { ValkeyAddOptions, ValkeyVectorStoreConfig } from '@langchain/valke
 import type { ValkeyClient } from './client';
 import { ValkeyUserError, missingIndexError } from './errors';
 import type { MetadataFilter } from './filters';
-import { assertDimension, assertFiniteVectors } from './indexSchema';
+import { assertDimension, assertFiniteVectors, readIndexInfo } from './indexSchema';
 import type { DistanceMetric, MetadataField, StorageType } from './indexSchema';
 import {
 	describe,
@@ -134,6 +134,16 @@ export class N8nValkeyVectorStore extends ValkeyVectorStore {
 			);
 		}
 		return doc;
+	}
+
+	/**
+	 * False only when the server says the index does not exist. A server without
+	 * ValkeySearch gives a ValkeyUserError ('search-module-missing'). Any other
+	 * failure (timeout, NOAUTH, NOPERM, connection loss) is rethrown unchanged.
+	 * The library version returns false for every error.
+	 */
+	async checkIndexExists(): Promise<boolean> {
+		return (await readIndexInfo(this.options.client, this.indexName)) !== null;
 	}
 
 	/**

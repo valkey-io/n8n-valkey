@@ -9,4 +9,5 @@
 - Text that is a plain number (such as `2024`) in a NUMERIC metadata field is stored as a number on Insert and Update; other text is rejected.
 - Delete Index and Documents option that drops the index and deletes its documents before inserting.
 - Update Documents mode, which replaces the document with a given ID with a newly embedded one, or creates it if none exists (an upsert by ID); and an ID Metadata Field option that applies the same by-ID behaviour to Insert, storing each document under the ID from the named metadata field instead of a random one so re-inserting the same ID overwrites it rather than adding a duplicate.
+- A failed index check (timeout, auth error, missing permission) is reported as the real error instead of "index does not exist".
 - Known limit: with Storage Type JSON, TAG and NUMERIC metadata filters fail on valkey-search 1.0.x (for example `valkey-bundle` 8.1.x) in cluster mode. Use HASH there.

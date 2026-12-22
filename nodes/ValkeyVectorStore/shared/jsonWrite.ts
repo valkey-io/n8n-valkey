@@ -4,7 +4,7 @@ import type { Document } from '@langchain/core/documents';
 import { Batch, ClusterBatch, GlideClusterClient, GlideFt } from '@valkey/valkey-glide';
 
 import type { ValkeyClient } from './client';
-import { buildJsonIndexDefinition } from './indexSchema';
+import { buildJsonIndexDefinition, readIndexInfo } from './indexSchema';
 import type { DistanceMetric, MetadataField } from './indexSchema';
 
 /** How long index creation waits on a cluster for every primary to have the new index. */
@@ -43,21 +43,6 @@ export function buildJsonDocument(
 		[config.contentKey]: document.pageContent || '',
 		[config.metadataKey]: document.metadata ?? {},
 	});
-}
-
-async function indexExists(client: ValkeyClient, indexName: string): Promise<boolean> {
-	try {
-		await GlideFt.info(client, indexName);
-		return true;
-	} catch (error) {
-		const message = error instanceof Error ? error.message : String(error);
-		if (message.includes('unknown command')) {
-			throw new Error(
-				'Failed to run FT.INFO command. Please ensure that you are running a Valkey server',
-			);
-		}
-		return false;
-	}
 }
 
 /**
@@ -123,7 +108,7 @@ export async function createJsonIndex(
 	dimension: number,
 	fields: MetadataField[],
 ): Promise<void> {
-	if (await indexExists(client, config.indexName)) return;
+	if ((await readIndexInfo(client, config.indexName)) !== null) return;
 	const { schema, options } = buildJsonIndexDefinition({
 		keyPrefix: config.keyPrefix,
 		vectorKey: config.vectorKey,
