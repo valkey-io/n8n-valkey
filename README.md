@@ -81,7 +81,7 @@ The node runs `INFO` when it connects, to check the cluster mode. `INFO` is in t
 | Mode | What it does |
 |---|---|
 | Insert Documents | Embeds documents from a Document Loader with the connected Embeddings node and stores them. Creates the index if it does not exist. |
-| Get Many | Similarity search for a prompt; outputs the closest documents with content, metadata (including the document ID) and score. |
+| Get Many | Similarity search for a prompt; outputs the closest documents with content, metadata (including the document ID when ID Metadata Field is set) and score. |
 | Retrieve Documents (As Vector Store for Chain/Tool) | Connects the store to a retriever or chain. |
 | Retrieve Documents (As Tool for AI Agent) | Exposes the store as a tool the agent calls with a query. |
 | Update Documents | Replaces the document with the given ID with a newly embedded one, or creates it if there is none. See [Document IDs and Update](#document-ids-and-update). |
@@ -183,7 +183,7 @@ To use your own IDs, add the ID to each document's metadata in the Document Load
 - If no document has that ID, the update creates one under it, so check the ID: a typo adds a new document instead of failing. The index itself must already exist.
 - With ID Metadata Field set, a missing ID field is filled in with the Update ID, and a different value stops the update.
 - **TTL (Seconds)** under **Options** in Update mode sets the updated document's expiry. Its previous expiry is not kept, so leave it at 0 for no expiry, or set the same value as on insert.
-- Update works without ID Metadata Field too, with a random ID taken from a Get Many result.
+- Update needs the document's ID. Without ID Metadata Field, the random ID is not in the Get Many output, so set ID Metadata Field before you insert if you plan to update documents.
 
 ## Errors
 
