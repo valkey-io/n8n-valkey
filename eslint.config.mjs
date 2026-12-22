@@ -7,8 +7,7 @@ export default [
 		rules: {
 			// The node needs @langchain/valkey and @valkey/valkey-glide at run time.
 			// Glide ships a native binary per platform, so it cannot be bundled into
-			// dist. The package is self-hosted only (see the OpenSpec change
-			// add-valkey-vector-store-node, proposal "Dependencies").
+			// dist. The package is self-hosted only (see README.md, "Installation").
 			'@n8n/community-nodes/no-runtime-dependencies': 'off',
 			// The node is licensed BSD-3-Clause to match the Valkey project; the
 			// n8n rule expects the community-node default (MIT).
