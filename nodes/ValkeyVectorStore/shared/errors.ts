@@ -30,7 +30,7 @@ export class ValkeyUserError extends Error {
 }
 
 export const SEARCH_MODULE_MISSING =
-	'The ValkeySearch module is not available on this server. Use Valkey 8.2+ with ValkeySearch loaded, for example the valkey/valkey-bundle image.';
+	'The ValkeySearch module is not available on this server. Use a Valkey server with the ValkeySearch module loaded, for example the valkey/valkey-bundle image.';
 
 export const CLUSTER_MODE_ERROR =
 	'The server has cluster mode enabled, but the credential is set to standalone. Enable Cluster Mode in the Valkey credential.';
