@@ -397,16 +397,8 @@ export function assertCompatible(
 		// `<metadataKey>_<name>` and queries the index attribute of the same name,
 		// so every metadata field must use that one name, with no alias.
 		const metadataPrefix = `${config.metadataKey}_`;
-		const earlierLayoutPrefix = `${config.metadataKey}.`;
 		for (const field of info.fields) {
 			if (field.type !== 'TAG' && field.type !== 'NUMERIC') continue;
-			if (field.identifier.startsWith(earlierLayoutPrefix)) {
-				const name = field.identifier.slice(earlierLayoutPrefix.length);
-				throw new ValkeyUserError(
-					`${idx} reads metadata field "${name}" from the hash field "${field.identifier}", which an earlier version of this node wrote. This version writes "${metadataPrefix}${name}", so documents inserted now would not match filters. ${RECREATE_HINT}`,
-					'index-incompatible',
-				);
-			}
 			if (field.identifier.startsWith(metadataPrefix) && field.attribute !== field.identifier) {
 				throw new ValkeyUserError(
 					`${idx} names metadata field "${field.identifier}" "${field.attribute}" in queries, but the node queries it as "${field.identifier}". ${RECREATE_HINT}`,

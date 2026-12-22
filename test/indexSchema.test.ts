@@ -384,7 +384,7 @@ describe('assertCompatible', () => {
 		});
 
 		it.each(['insert', 'retrieve'] as const)(
-			'rejects an index that reads the earlier `metadata.<name>` hash field on %s',
+			'rejects a metadata field read from a dotted hash field but queried as `metadata_<name>` on %s',
 			(mode) => {
 				expect(() =>
 					assertCompatible(withMetadataField('metadata.tenant', 'metadata_tenant'), config, mode),
@@ -392,7 +392,7 @@ describe('assertCompatible', () => {
 					expect.objectContaining({
 						code: 'index-incompatible',
 						message: expect.stringContaining(
-							'reads metadata field "tenant" from the hash field "metadata.tenant", which an earlier version of this node wrote',
+							'reads metadata field "metadata_tenant" from the hash field "metadata.tenant", but the node writes it to "metadata_tenant"',
 						) as unknown,
 					}),
 				);

@@ -619,9 +619,9 @@ describeIntegration.each(STORAGE_TYPES)('Valkey integration (Storage Type %s)', 
 				expect(await countKeys(client, config.keyPrefix)).toBe(0);
 			});
 
-			it('rejects an index created by an earlier version of the node on insert and retrieve', async () => {
-				const config = insertConfig('earlier-layout');
-				// The earlier layout: values in `metadata.<name>`, aliased to `metadata_<name>`.
+			it('rejects a metadata field read from `metadata.<name>` but queried as `metadata_<name>` on insert and retrieve', async () => {
+				const config = insertConfig('dotted-hash-field');
+				// Values in `metadata.<name>`, aliased to `metadata_<name>`.
 				await createIndex(config, [
 					...vectorSchema('content_vector'),
 					'metadata.tenant',
@@ -630,7 +630,7 @@ describeIntegration.each(STORAGE_TYPES)('Valkey integration (Storage Type %s)', 
 					'TAG',
 				]);
 				const message =
-					'reads metadata field "tenant" from the hash field "metadata.tenant", which an earlier version of this node wrote';
+					'reads metadata field "metadata_tenant" from the hash field "metadata.tenant", but the node writes it to "metadata_tenant"';
 
 				await expect(search(config, 'x', 1)).rejects.toThrow(message);
 				await expect(
