@@ -207,13 +207,18 @@ const metadataFilterField: INodeProperties = {
 					displayName: 'Operator',
 					name: 'operator',
 					type: 'options',
-					default: 'is',
+					default: '',
 					description:
-						'TAG fields use "Is" or "Is Any Of"; NUMERIC fields use the other operators. The run fails if the operator does not match the field\'s type in the index.',
+						'Leave on "Default for Field Type" to use Is for TAG fields and Greater Than or Equal for NUMERIC fields. TAG fields use "Is" or "Is Any Of"; NUMERIC fields use the other operators. The run fails if the operator does not match the field\'s type in the index.',
 					options: [
 						{
 							name: 'Between (NUMERIC)',
 							value: 'between',
+						},
+						{
+							name: 'Default for Field Type',
+							value: '',
+							description: 'Is for TAG fields, Greater Than or Equal for NUMERIC fields',
 						},
 						{
 							name: 'Equals (NUMERIC)',

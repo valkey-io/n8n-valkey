@@ -5,6 +5,7 @@ import type { INodePropertyCollection } from 'n8n-workflow';
 
 import { ValkeyVectorStore } from '../nodes/ValkeyVectorStore/ValkeyVectorStore.node';
 import { NO_DOCUMENTS_ERROR, ValkeyUserError } from '../nodes/ValkeyVectorStore/shared/errors';
+import { NUMERIC_OPERATORS, TAG_OPERATORS } from '../nodes/ValkeyVectorStore/shared/filters';
 import * as insertModule from '../nodes/ValkeyVectorStore/shared/insert';
 import { HASH_INDEX } from './fixtures/ftInfo';
 
@@ -147,6 +148,21 @@ describe('ValkeyVectorStore node', () => {
 		const method = field?.typeOptions?.loadOptionsMethod;
 		expect(method).toBe('getFilterFields');
 		expect(node.methods?.loadOptions?.[method as string]).toBeInstanceOf(Function);
+	});
+
+	it('defaults the Metadata Filter operator to the field-type default', () => {
+		const filter = node.description.properties.find((p) => p.name === 'metadataFilter');
+		const conditions = (filter?.options as INodePropertyCollection[] | undefined)?.find(
+			(o) => o.name === 'conditions',
+		);
+		const operator = conditions?.values.find((v) => v.name === 'operator');
+		expect(operator?.default).toBe('');
+		const values = (operator?.options as Array<{ value: string }>).map((o) => o.value);
+		expect(values).toContain('');
+		const known: readonly string[] = [...TAG_OPERATORS, ...NUMERIC_OPERATORS];
+		for (const value of values.filter((v) => v !== '')) {
+			expect(known).toContain(value);
+		}
 	});
 
 	describe('getFilterFields', () => {

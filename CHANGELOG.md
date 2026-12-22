@@ -6,7 +6,7 @@
 - The **Valkey API** credential (host, port, username, password, TLS, Cluster Mode, database number) with a connection test.
 - Standalone and cluster-mode servers: enable **Cluster Mode** in the credential to connect with a cluster client.
 - A Cluster Mode credential used against a standalone server gives a clear error instead of a raw connection error.
-- Metadata fields indexed as TAG or NUMERIC, with a Metadata Filter in the retrieve modes.
+- Metadata fields indexed as TAG or NUMERIC, with a Metadata Filter in the retrieve modes; the operator defaults to one that fits the field type.
 - Text that is a plain number (such as `2024`) in a NUMERIC metadata field is stored as a number on Insert and Update; other text is rejected.
 - Delete Index and Documents option that drops the index and deletes its documents before inserting.
 - Update Documents mode, which replaces the document with a given ID with a newly embedded one, or creates it if none exists (an upsert by ID); and an ID Metadata Field option that applies the same by-ID behaviour to Insert, storing each document under the ID from the named metadata field instead of a random one so re-inserting the same ID overwrites it rather than adding a duplicate.

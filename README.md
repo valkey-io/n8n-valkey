@@ -159,6 +159,8 @@ In the retrieve modes, **Metadata Filter** lists the index's TAG and NUMERIC fie
 | TAG | Is, Is Any Of (comma-separated values) |
 | NUMERIC | Equals, Greater Than or Equal, Less Than or Equal, Between (inclusive) |
 
+A new condition has **Operator** set to **Default for Field Type**, which uses Is for TAG fields and Greater Than or Equal for NUMERIC fields.
+
 Conditions are combined with AND. Values accept expressions, for example `{{ $json.customerId }}`. In **Retrieve as Tool** mode the filter comes only from the node configuration; the agent cannot change it, which makes it suitable for tenant isolation when tenant values differ by more than letter case. TAG matching on node-created fields ignores case, so use lowercase or normalized IDs. You can also create the index yourself with `TAG CASESENSITIVE`. The node keeps that setting.
 
 A TAG filter value cannot contain the field's separator, which is `,` unless the index defines another. Valkey stores such a value as several tags, so the value cannot match; the node stops with an error instead. To match any of several tags, use **Is Any Of**.
