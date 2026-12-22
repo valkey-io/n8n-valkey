@@ -169,15 +169,20 @@ export function parseCredentials(data: ICredentialDataDecryptedObject): ValkeyCr
 	};
 }
 
-/** Matches the library's constructor check, before an insert can clear existing data. */
-export function validateMetadataKey(metadataKey: string): void {
+/** Runs the library's attribute name check and reports a failure as a user error. */
+function assertAttributePart(label: string, value: string): void {
 	try {
-		assertValidAttributePart('Metadata Key', metadataKey);
+		assertValidAttributePart(label, value);
 	} catch (error) {
 		const wrapped = new ValkeyUserError(messageOf(error), 'invalid-parameter');
 		wrapped.cause = error;
 		throw wrapped;
 	}
+}
+
+/** Matches the library's constructor check, before an insert can clear existing data. */
+export function validateMetadataKey(metadataKey: string): void {
+	assertAttributePart('Metadata Key', metadataKey);
 }
 
 /** Equal keys would make one field overwrite another in the stored document. */
@@ -248,15 +253,6 @@ export function readStoreConfig(get: ParamReader): StoreConfig {
 	};
 }
 
-/**
- * Characters Valkey Search rejects in an attribute name (its default
- * punctuation set, checked by ValidateAttributeAlias in ft_create_parser.cc).
- * Kept in line with assertValidAttributePart in @langchain/valkey.
- */
-const INVALID_FIELD_CHARS = ',.<>{}[]"\':;!@#$%^&*()-+=~/\\|?';
-/** Accepted by FT.CREATE, but the query parser ends a name at whitespace. */
-const WHITESPACE_CHARS = ' \t\n\v\f\r';
-
 export function readDeclaredFields(get: ParamReader): MetadataField[] {
 	const raw = (get('metadataFields', {}) ?? {}) as {
 		fields?: Array<{ name?: unknown; type?: unknown }>;
@@ -276,18 +272,9 @@ export function readDeclaredFields(get: ParamReader): MetadataField[] {
 				'invalid-parameter',
 			);
 		}
-		// The name becomes part of the index attribute name, which Valkey Search
-		// rejects if it contains punctuation, and cannot query if it contains
-		// whitespace. Other characters, including non-ASCII letters, are fine.
-		const bad = [...name].find(
-			(ch) => INVALID_FIELD_CHARS.includes(ch) || WHITESPACE_CHARS.includes(ch),
-		);
-		if (bad !== undefined) {
-			throw new ValkeyUserError(
-				`Metadata Fields to Index: "${name}" contains ${JSON.stringify(bad)}. Field names cannot contain spaces or any of ${INVALID_FIELD_CHARS}`,
-				'invalid-parameter',
-			);
-		}
+		// The name becomes part of the index attribute name; the library rejects
+		// what Valkey Search rejects or cannot query.
+		assertAttributePart('Metadata Fields to Index: a field name', name);
 		if (seen.has(name))
 			throw new ValkeyUserError(
 				`Metadata Fields to Index: "${name}" is declared twice.`,
